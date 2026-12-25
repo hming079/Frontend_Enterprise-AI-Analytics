@@ -1,50 +1,38 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Brain, Eye, EyeOff, ArrowRight, Shield } from 'lucide-react';
-import type { UserRole } from '../data/mock';
+import { checkApiHealth, login, type LoginResponse } from '../lib/api';
 
 interface LoginPageProps {
-  onLogin: (role: UserRole, name: string) => void;
+  onLogin: (user: LoginResponse) => Promise<void>;
   onNavigate: (page: 'register' | 'forgot') => void;
 }
 
-const demoAccounts = [
-  { role: 'admin' as UserRole, label: 'Admin', email: 'admin@enterprise.ai', color: 'bg-red-50 border-red-200 text-red-700', dot: 'bg-red-500' },
-  { role: 'manager' as UserRole, label: 'Manager', email: 'manager@enterprise.ai', color: 'bg-violet-50 border-violet-200 text-violet-700', dot: 'bg-violet-500' },
-  { role: 'user' as UserRole, label: 'Business User', email: 'user@enterprise.ai', color: 'bg-indigo-50 border-indigo-200 text-indigo-700', dot: 'bg-indigo-500' },
-];
-
-const namesByRole: Record<UserRole, string> = {
-  admin: 'Nguyễn Văn A',
-  manager: 'Trần Thị B',
-  user: 'Lê Văn C',
-};
-
 export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
-  const [email, setEmail] = useState('admin@enterprise.ai');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const [apiReady, setApiReady] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    checkApiHealth().then(ready => { if (active) setApiReady(ready); });
+    return () => { active = false; };
+  }, []);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
-    await new Promise(r => setTimeout(r, 800));
-    const demo = demoAccounts.find(d => d.email === email);
-    if (demo) {
-      onLogin(demo.role, namesByRole[demo.role]);
-    } else {
-      setError('Tài khoản hoặc mật khẩu không đúng. Vui lòng thử tài khoản demo bên dưới.');
+    try {
+      await onLogin(await login(username, password));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to connect to the API.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-  };
-
-  const quickLogin = async (role: UserRole) => {
-    setLoading(true);
-    await new Promise(r => setTimeout(r, 600));
-    onLogin(role, namesByRole[role]);
-    setLoading(false);
   };
 
   return (
@@ -64,19 +52,20 @@ export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
               </div>
             </div>
             <h2 className="text-2xl font-700 text-slate-900">Đăng nhập</h2>
+            <p className={`text-xs mt-2 ${apiReady ? 'text-emerald-600' : 'text-amber-600'}`}>API: {apiReady === null ? 'Checking...' : apiReady ? 'Connected' : 'Unavailable'}</p>
             <p className="text-sm text-slate-500 mt-1">Nền tảng Phân tích dữ liệu và Tra cứu tri thức doanh nghiệp</p>
           </div>
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-500 text-slate-700 mb-1.5">Email</label>
+              <label className="block text-xs font-500 text-slate-700 mb-1.5">Username</label>
               <input
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
+                type="text"
+                value={username}
+                onChange={e => setUsername(e.target.value)}
                 className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 placeholder-slate-400"
-                placeholder="you@company.com"
+                placeholder="username"
               />
             </div>
             <div>
@@ -131,30 +120,6 @@ export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
               )}
             </button>
           </form>
-
-          {/* Demo accounts */}
-          <div className="mt-8">
-            <div className="flex items-center gap-2 mb-3">
-              <div className="flex-1 h-px bg-slate-200" />
-              <span className="text-xs text-slate-400 font-500">Tài khoản Demo</span>
-              <div className="flex-1 h-px bg-slate-200" />
-            </div>
-            <div className="space-y-2">
-              {demoAccounts.map(acc => (
-                <button
-                  key={acc.role}
-                  onClick={() => quickLogin(acc.role)}
-                  disabled={loading}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-xs font-500 hover:opacity-80 transition-opacity ${acc.color}`}
-                >
-                  <div className={`w-1.5 h-1.5 rounded-full ${acc.dot}`} />
-                  <span className="font-600">{acc.label}</span>
-                  <span className="text-opacity-70 ml-auto">{acc.email}</span>
-                  <ArrowRight size={12} />
-                </button>
-              ))}
-            </div>
-          </div>
 
           <p className="mt-6 text-center text-xs text-slate-500">
             Chưa có tài khoản?{' '}

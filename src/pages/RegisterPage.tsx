@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Brain, ArrowLeft, ArrowRight } from 'lucide-react';
+import { Brain, ArrowLeft } from 'lucide-react';
 
 interface RegisterPageProps {
   onBack: () => void;
@@ -44,8 +44,12 @@ export default function RegisterPage({ onBack }: RegisterPageProps) {
             </div>
           ))}
 
-          <button className="w-full flex items-center justify-center gap-2 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-500 rounded-lg transition-colors">
-            Đăng ký <ArrowRight size={14} />
+          <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+            Đăng ký chưa khả dụng. Tài khoản cần được tạo trong hệ thống quản lý người dùng.
+          </p>
+
+          <button disabled className="w-full flex items-center justify-center gap-2 py-2.5 bg-slate-300 text-white text-sm font-500 rounded-lg cursor-not-allowed">
+            Đăng ký chưa khả dụng
           </button>
 
           <button onClick={onBack} className="w-full flex items-center justify-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 transition-colors">

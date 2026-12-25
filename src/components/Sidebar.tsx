@@ -28,7 +28,7 @@ const navItems: NavItem[] = [
   { id: 'users', label: 'Users & Roles', icon: Users, section: 'ADMINISTRATION', roles: ['admin'] },
   { id: 'data-sources', label: 'Data Sources', icon: Database, section: 'ADMINISTRATION', roles: ['admin'] },
   { id: 'schema', label: 'Schema & Metadata', icon: GitBranch, section: 'ADMINISTRATION', roles: ['admin'] },
-  { id: 'stats', label: 'System Statistics', icon: BarChart3, section: 'ADMINISTRATION', roles: ['admin'] },
+  // { id: 'stats', label: 'System Statistics', icon: BarChart3, section: 'ADMINISTRATION', roles: ['admin'] },
   { id: 'audit', label: 'Audit Logs', icon: ScrollText, section: 'ADMINISTRATION', roles: ['admin'] },
 ];
 

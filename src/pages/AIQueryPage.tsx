@@ -328,7 +328,7 @@ function ProcessingTimeline({ step, question }: { step: ProcessStep; question: s
             <div key={s.id} className="flex items-start gap-3">
               <div className="flex flex-col items-center flex-shrink-0">
                 <div className={`w-5 h-5 rounded-full flex items-center justify-center ${st === 'done' ? 'bg-emerald-100' :
-                    st === 'active' ? 'bg-indigo-100' : 'bg-slate-100'
+                  st === 'active' ? 'bg-indigo-100' : 'bg-slate-100'
                   }`}>
                   {st === 'done' && <CheckCircle size={11} className="text-emerald-600" />}
                   {st === 'active' && <div className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse" />}
@@ -340,7 +340,7 @@ function ProcessingTimeline({ step, question }: { step: ProcessStep; question: s
               </div>
               <div className="pb-0.5 min-w-0">
                 <p className={`text-xs font-500 ${st === 'done' ? 'text-emerald-700' :
-                    st === 'active' ? 'text-indigo-700' : 'text-slate-400'
+                  st === 'active' ? 'text-indigo-700' : 'text-slate-400'
                   }`}>{s.label}</p>
                 {st !== 'pending' && (
                   <p className="text-[10px] text-slate-400 truncate">{s.detail}</p>
@@ -559,8 +559,8 @@ function QueryResult({ session, onTogglePin }: { session: Session; onTogglePin: 
                   }
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-500 transition-colors ${session.pinned
-                    ? 'bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100'
-                    : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                  ? 'bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100'
+                  : 'bg-indigo-600 hover:bg-indigo-700 text-white'
                   }`}
               >
                 <Pin size={12} />
@@ -605,7 +605,7 @@ function WelcomeState({ onSuggestion }: { onSuggestion: (s: string) => void }) {
       </div>
       <h3 className="text-base font-600 text-slate-900 mb-1">AI Data Analyst</h3>
       <p className="text-sm text-slate-500 mb-6 leading-relaxed">
-        Đặt câu hỏi bằng tiếng Việt về dữ liệu bán lẻ — hệ thống tự động tạo SQL, thực thi và trực quan hóa kết quả.
+        Đặt câu hỏi về dữ liệu bán lẻ — hệ thống tự động tạo SQL, thực thi và trực quan hóa kết quả.
       </p>
       <div className="w-full grid grid-cols-1 gap-2 text-left">
         <p className="text-[10px] font-600 text-slate-400 uppercase tracking-widest mb-1">Gợi ý câu hỏi</p>

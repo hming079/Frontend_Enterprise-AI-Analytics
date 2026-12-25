@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { aiUsageData, type UserRole } from './data/mock';
+import { clearToken, getCurrentUser, getStoredToken, storeToken, type CurrentUser, type LoginResponse } from './lib/api';
 
 // Layout
 import Sidebar from './components/Sidebar';
@@ -108,21 +109,59 @@ function StatsPage() {
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authChecking, setAuthChecking] = useState(() => Boolean(getStoredToken()));
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [authPage, setAuthPage] = useState<AuthPage>('login');
   const [currentPage, setCurrentPage] = useState('dashboard');
   const [userRole, setUserRole] = useState<UserRole>('user');
   const [userName, setUserName] = useState('User');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
-  const handleLogin = (role: UserRole, name: string) => {
+  const applyUser = (user: CurrentUser) => {
+    const role: UserRole = user.role === 'ADMIN' ? 'admin' : user.role === 'MANAGER' ? 'manager' : 'user';
+    setCurrentUser(user);
     setUserRole(role);
-    setUserName(name);
+    setUserName(user.full_name || user.username);
     setIsAuthenticated(true);
     // Admin lands on their system dashboard; others on business dashboard
     setCurrentPage(role === 'admin' ? 'admin' : 'dashboard');
   };
 
+  useEffect(() => {
+    let active = true;
+    const token = getStoredToken();
+    if (token) {
+      getCurrentUser(token)
+        .then(user => { if (active) applyUser(user); })
+        .catch(() => { clearToken(); })
+        .finally(() => { if (active) setAuthChecking(false); });
+    }
+    const onUnauthorized = () => {
+      setCurrentUser(null);
+      setIsAuthenticated(false);
+      setAuthPage('login');
+      setAuthChecking(false);
+    };
+    window.addEventListener('auth:unauthorized', onUnauthorized);
+    return () => {
+      active = false;
+      window.removeEventListener('auth:unauthorized', onUnauthorized);
+    };
+  }, []);
+
+  const handleLogin = async (loginResult: LoginResponse) => {
+    storeToken(loginResult.access_token);
+    try {
+      applyUser(await getCurrentUser(loginResult.access_token));
+    } catch (error) {
+      clearToken();
+      throw error;
+    }
+  };
+
   const handleLogout = () => {
+    clearToken();
+    setCurrentUser(null);
     setIsAuthenticated(false);
     setAuthPage('login');
   };
@@ -133,6 +172,7 @@ export default function App() {
 
   // Unauthenticated
   if (!isAuthenticated) {
+    if (authChecking) return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Checking session...</div>;
     if (authPage === 'register') return <RegisterPage onBack={() => setAuthPage('login')} />;
     if (authPage === 'forgot') return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-8">
@@ -153,8 +193,9 @@ export default function App() {
   const managerPlusPages = ['kb-manage', 'glossary'];
 
   const canAccess = (page: string) => {
-    if (adminOnlyPages.includes(page) && userRole !== 'admin') return false;
-    if (managerPlusPages.includes(page) && userRole === 'user') return false;
+    if (!currentUser) return false;
+    if (adminOnlyPages.includes(page) && !currentUser.is_admin) return false;
+    if (managerPlusPages.includes(page) && currentUser.security_level < 2) return false;
     return true;
   };
 

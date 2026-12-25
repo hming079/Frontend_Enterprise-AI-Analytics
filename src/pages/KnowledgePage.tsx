@@ -88,7 +88,7 @@ const suggestions = [
 const INITIAL_MESSAGES: Message[] = [
   {
     id: '0', role: 'assistant',
-    content: 'Xin chào! Tôi là Knowledge Assistant. Tôi có thể giúp bạn tra cứu thông tin từ các tài liệu nội bộ như SOP, chính sách vận hành, hướng dẫn nghiệp vụ. Hãy đặt câu hỏi bằng tiếng Việt.',
+    content: 'Xin chào! Tôi là Knowledge Assistant. Tôi có thể giúp bạn tra cứu thông tin từ các tài liệu nội bộ như SOP, chính sách vận hành, hướng dẫn nghiệp vụ. Hãy đặt câu hỏi.',
   },
 ];
 
@@ -485,8 +485,8 @@ export default function KnowledgePage() {
             <button
               onClick={() => setHistoryOpen(o => !o)}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-500 rounded-lg border transition-colors ${historyOpen
-                  ? 'bg-violet-50 border-violet-200 text-violet-700'
-                  : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                ? 'bg-violet-50 border-violet-200 text-violet-700'
+                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
             >
               <Clock size={13} />History
