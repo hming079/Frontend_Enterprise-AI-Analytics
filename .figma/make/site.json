@@ -1,4 +1,5 @@
 {
+  "title": "RAIS - Retail AI Intelligence System",
   "description": "An AI-powered analytics platform for retail businesses that enables users to query data in Vietnamese, visualize results, and access internal knowledge seamlessly.",
   "robots": {
     "index": false
@@ -6,5 +7,8 @@
   "accessibility": {
     "addBypassLinks": false,
     "ignoreReducedMotion": false
+  },
+  "icons": {
+    "icon": "/favicon.png"
   }
 }

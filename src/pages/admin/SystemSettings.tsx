@@ -67,7 +67,7 @@ export default function SystemSettings() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   <div>
                     <label htmlFor="systemsettings-platform-name" className="block text-xs font-500 text-slate-700 mb-1.5">Platform Name</label>
-                    <input id="systemsettings-platform-name" defaultValue="Enterprise AI Analytics" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+                    <input id="systemsettings-platform-name" defaultValue="RAIS - Retail AI Intelligence System" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
                   </div>
                   <div>
                     <label htmlFor="systemsettings-default-language" className="block text-xs font-500 text-slate-700 mb-1.5">Default Language</label>
