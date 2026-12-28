@@ -23,6 +23,60 @@ export type CurrentUser = {
   is_admin: boolean
 }
 
+export type ConversationStatus = 'ACTIVE' | 'ARCHIVED'
+export type ConversationSummary = {
+  id: string
+  user_id: number
+  feature: 'rag' | 'text_sql'
+  kb_name?: string | null
+  title: string
+  status: ConversationStatus
+  created_at: string
+  updated_at: string
+  turn_count?: number
+  last_question?: string | null
+}
+export type ConversationMessage = {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  rag_history_id?: number | null
+  query_execution_id?: string | null
+  feedback?: 'HELPFUL' | 'UNHELPFUL' | 'NONE' | null
+  metadata?: Record<string, unknown>
+  created_at: string
+}
+export type ConversationDetail = { conversation: ConversationSummary; messages: ConversationMessage[] }
+
+function conversationApi(feature: 'rag' | 'text_sql') {
+  const root = feature === 'rag' ? '/api/v1/rag/conversations' : '/api/conversations'
+  return {
+    list: (status: ConversationStatus | null = 'ACTIVE') => apiJson<ConversationSummary[]>(`${root}${status ? `?status=${status}&limit=100` : '?limit=100'}`),
+    get: (id: string) => apiJson<ConversationDetail>(`${root}/${encodeURIComponent(id)}`),
+    rename: (id: string, title: string) => apiJson<ConversationSummary>(`${root}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
+    setStatus: (id: string, status: ConversationStatus) => apiJson<ConversationSummary>(`${root}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    delete: (id: string) => apiJson<void>(`${root}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  }
+}
+
+export const ragConversationsApi = conversationApi('rag')
+export const sqlConversationsApi = conversationApi('text_sql')
+
+export const ragApi = {
+  knowledgeBases: () => apiJson<Array<{ kb_name?: string; name?: string; description?: string }>>('/api/v1/kb'),
+  documents: (kbName?: string) => apiJson<Array<Record<string, unknown>>>(`/api/v1/documents${kbName ? `?kb_name=${encodeURIComponent(kbName)}` : ''}`),
+  query: <T>(body: { question: string; kb_name: string | null; rag_mode: 'graph_rag' | 'hybrid_rag'; conversation_id: string | null }) =>
+    apiJson<T>('/api/v1/query/rag', { method: 'POST', body: JSON.stringify(body) }),
+  feedback: (historyId: number, feedback: 'HELPFUL' | 'UNHELPFUL' | 'NONE') =>
+    apiJson<{ status: string }>(`/api/v1/rag/history/${historyId}/feedback`, { method: 'POST', body: JSON.stringify({ feedback }) }),
+  source: (chunkId: string) => apiBlob(`/api/v1/sources/${encodeURIComponent(chunkId)}/file`),
+}
+
+export const textSqlApi = {
+  query: <T>(body: { question: string; mode: 'single'; conversation_id: string | null }, signal?: AbortSignal) =>
+    apiJson<T>('/api/query', { method: 'POST', body: JSON.stringify(body), signal }),
+}
+
 const TOKEN_KEY = 'access_token'
 
 export function getStoredToken(): string | null {
@@ -45,9 +99,32 @@ function expireSession(): void {
 export async function apiFetch(path: string, init: RequestInit = {}, token = getStoredToken()): Promise<Response> {
   const headers = new Headers(init.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
   const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
   if (response.status === 401) expireSession()
   return response
+}
+
+export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await apiFetch(path, init)
+  const payload = response.status === 204 ? null : await response.json().catch(() => null)
+  if (!response.ok) {
+    const body = payload?.error ?? payload
+    throw new Error(body?.message || body?.detail || `Request failed (${response.status})`)
+  }
+  return payload as T
+}
+
+export async function apiBlob(path: string): Promise<Blob> {
+  const response = await apiFetch(path)
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    const body = payload?.error ?? payload
+    throw new Error(body?.message || body?.detail || `Request failed (${response.status})`)
+  }
+  return response.blob()
 }
 
 export async function checkApiHealth(): Promise<boolean> {

@@ -30,6 +30,7 @@ export interface QueryResultData {
 
 export interface QueryResponse {
     query_id: string | null;
+    conversation_id?: string | null;
     question: string;
     sql: string | null;
     data: QueryResultData;
@@ -157,7 +158,7 @@ export function useTextToSqlQuery(options: UseTextToSqlQueryOptions) {
     }, [cancel]);
 
     const execute = useCallback(
-        async (question: string, mode: 'single' = 'single'): Promise<QueryResponse | null> => {
+        async (question: string, mode: 'single' = 'single', conversationId?: string | null): Promise<QueryResponse | null> => {
             const trimmed = question.trim();
             if (!trimmed) {
                 const validationErr: QueryApiError = {
@@ -198,7 +199,7 @@ export function useTextToSqlQuery(options: UseTextToSqlQueryOptions) {
                 const response = await apiFetch('/api/query', {
                     method: 'POST',
                     headers,
-                    body: JSON.stringify({ question: trimmed, mode }),
+                    body: JSON.stringify({ question: trimmed, mode, conversation_id: conversationId ?? null }),
                     signal: controller.signal,
                 });
 
@@ -237,7 +238,8 @@ export function useTextToSqlQuery(options: UseTextToSqlQueryOptions) {
                     setError(backendError);
                     setStage('error');
                     setElapsedMs(Math.round(performance.now() - startedAt));
-                    return null;
+                    setData(payload);
+                    return payload;
                 }
                 setData(payload);
                 setStage('done');

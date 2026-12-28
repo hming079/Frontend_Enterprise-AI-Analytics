@@ -15,11 +15,9 @@ import {
   type QueryApiError,
   type SuggestedChartType,
 } from '../hooks/useTextToSqlQuery';
-import { getStoredToken } from '../lib/api';
+import { getStoredToken, sqlConversationsApi } from '../lib/api';
 
-// ─── Types ───────────────────────────────────────────────────────────────────
-
-type ProcessStep = 'idle' | 'submitting' | 'executing' | 'visualizing' | 'done' | 'error';
+// ─── Config & Conversations API ──────────────────────────────────────────────
 
 interface HistoryItem {
   id: string;
@@ -31,6 +29,7 @@ interface HistoryItem {
 }
 
 interface Session {
+  conversationId?: string | null;
   queryId: string | null;
   question: string;
   sql: string;
@@ -49,9 +48,17 @@ interface Session {
   pinnedDashboard?: string;
 }
 
-type ChartChoice = 'auto' | 'bar' | 'line' | 'pie' | 'kpi_card' | 'table';
+interface ConversationTurn {
+  id: string;
+  question: string;
+  session: Session | null;
+  elapsedMs: number | null;
+  error?: QueryApiError | null;
+  isLoading?: boolean;
+}
 
-// ─── Databases (chỉ dùng cho UI selector) ────────────────────────────────────
+type ChartChoice = 'auto' | 'bar' | 'line' | 'pie' | 'kpi_card' | 'table';
+type ProcessStep = 'idle' | 'submitting' | 'executing' | 'visualizing' | 'done' | 'error';
 
 const availableDatabases = [
   { id: 'business-db', name: 'Maven Toys Demo', type: 'PostgreSQL' },
@@ -83,9 +90,21 @@ function toNumber(val: unknown): number | null {
   return null;
 }
 
-function responseToSession(resp: QueryResponse, fallbackQuestion: string, pinned = false): Session {
+function formatTimeLabel(iso?: string): string {
+  if (!iso) return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function responseToSession(
+  resp: QueryResponse & { conversation_id?: string | null },
+  fallbackQuestion: string,
+  pinned = false,
+): Session {
   const hasCorrections = Array.isArray(resp.correction_history) && resp.correction_history.length > 0;
   return {
+    conversationId: resp.conversation_id ?? null,
     queryId: resp.query_id,
     question: resp.question || fallbackQuestion,
     sql: resp.sql ?? '',
@@ -209,8 +228,8 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
       <div className="w-[280px] flex flex-col h-full">
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 flex-shrink-0">
           <div>
-            <p className="text-xs font-600 text-slate-900">Session History</p>
-            <p className="text-xs text-slate-500">Queries run in this session</p>
+            <p className="text-xs font-600 text-slate-900">Conversation History</p>
+            <p className="text-xs text-slate-500">Đồng bộ PostgreSQL (Text-to-SQL)</p>
           </div>
           <button aria-label="Close" onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-600">
             <X size={14} />
@@ -287,7 +306,7 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
             <div className="flex flex-col items-center justify-center py-10 text-center px-4">
               <Clock size={24} className="text-slate-400 mb-2" />
               <p className="text-xs text-slate-500">
-                {search ? 'No matching queries.' : 'No queries in this session yet.'}
+                {search ? 'Không có truy vấn khớp.' : 'Chưa có cuộc hội thoại nào.'}
               </p>
             </div>
           )}
@@ -359,7 +378,7 @@ function ProcessingTimeline({
   );
 }
 
-// ─── Dynamic Chart Renderer (theo report_template + suggested_chart_type) ────
+// ─── Dynamic Chart Renderer ────────────────────────────────────────────────────
 
 function DynamicChart({ session, choice }: { session: Session; choice: ChartChoice }) {
   const { columns, rows, suggestedChartType, reportTemplate } = session;
@@ -705,8 +724,8 @@ function QueryResult({
                   else setPinMenuOpen(o => !o);
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-500 transition-colors ${session.pinned
-                    ? 'bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100'
-                    : 'bg-primary-600 hover:bg-primary-700 text-white'
+                  ? 'bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100'
+                  : 'bg-primary-600 hover:bg-primary-700 text-white'
                   }`}
               >
                 <Pin size={12} />
@@ -768,11 +787,12 @@ function WelcomeState({ onSuggestion }: { onSuggestion: (s: string) => void }) {
 export default function AIQueryPage() {
   const [historyOpen, setHistoryOpen] = useState(() => window.innerWidth >= 1024);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
-  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [turns, setTurns] = useState<ConversationTurn[]>([]);
   const [input, setInput] = useState('');
   const [selectedDb, setSelectedDb] = useState(availableDatabases[0].id);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   const queryOptions = useMemo(
     () => ({
@@ -781,91 +801,268 @@ export default function AIQueryPage() {
     [],
   );
 
-  const { stage, isLoading, error, lastQuestion, elapsedMs, execute, reset, hydrate } =
+  const { stage, isLoading, error, elapsedMs, execute, reset, hydrate } =
     useTextToSqlQuery(queryOptions);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [turns.length, isLoading]);
+
+  const refreshConversations = useCallback(async () => {
+    try {
+      const list = await sqlConversationsApi.list();
+      setHistoryItems(prev => {
+        const prevMap = new Map(prev.map(i => [i.id, i]));
+        return list.map(conv => {
+          const existing = prevMap.get(conv.id);
+          return {
+            id: conv.id,
+            question: conv.title,
+            time: formatTimeLabel(conv.updated_at),
+            status: existing?.status ?? 'success',
+            pinned: existing?.pinned ?? false,
+            response: existing?.response,
+          };
+        });
+      });
+    } catch {
+      // Giữ danh sách hiện tại nếu API chưa sẵn sàng
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshConversations();
+  }, [refreshConversations]);
 
   const runQuery = useCallback(
     async (q: string) => {
       const trimmed = q.trim();
       if (!trimmed) return;
 
+      const tempTurnId = `turn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       setInput('');
-      setActiveHistoryId(null);
-      setSession(null);
+      setTurns(prev => [
+        ...prev,
+        {
+          id: tempTurnId,
+          question: trimmed,
+          session: null,
+          elapsedMs: null,
+          error: null,
+          isLoading: true,
+        },
+      ]);
 
-      const resp = await execute(trimmed, 'single');
-      const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const itemId = resp?.query_id ?? `local-${Date.now()}`;
+      const resp = await execute(trimmed, 'single', activeConversationId);
+      const nowLabel = formatTimeLabel();
 
       if (resp) {
+        const convId = resp.conversation_id ?? activeConversationId;
+        if (resp.conversation_id) {
+          setActiveConversationId(resp.conversation_id);
+        }
+
+        if (resp.status === 'error') {
+          setTurns(prev =>
+            prev.map(t =>
+              t.id === tempTurnId
+                ? {
+                  ...t,
+                  isLoading: false,
+                  error: {
+                    kind: 'upstream',
+                    status: 500,
+                    message: resp.review_reason || 'Truy vấn gặp lỗi khi thực thi.',
+                  } as QueryApiError,
+                }
+                : t,
+            ),
+          );
+          if (resp.conversation_id) void refreshConversations();
+          return;
+        }
+
         const nextSession = responseToSession(resp, trimmed, false);
-        setSession(nextSession);
-        setActiveHistoryId(itemId);
-        setHistoryItems(prev => [
-          {
-            id: itemId,
-            question: trimmed,
-            time: nowLabel,
-            status: resp.correction_history?.length ? 'corrected' : 'success',
-            pinned: false,
-            response: resp,
-          },
-          ...prev,
-        ]);
+        setTurns(prev =>
+          prev.map(t =>
+            t.id === tempTurnId
+              ? {
+                ...t,
+                id: resp.query_id || tempTurnId,
+                session: nextSession,
+                elapsedMs: elapsedMs ?? null,
+                isLoading: false,
+                error: null,
+              }
+              : t,
+          ),
+        );
+
+        if (convId) {
+          setHistoryItems(prev => [
+            {
+              id: convId,
+              question: prev.find(i => i.id === convId)?.question || trimmed,
+              time: nowLabel,
+              status: resp.correction_history?.length ? 'corrected' : 'success',
+              pinned: false,
+              response: resp,
+            },
+            ...prev.filter(i => i.id !== convId),
+          ]);
+        }
+        void refreshConversations();
       } else {
-        setHistoryItems(prev => [
-          {
-            id: itemId,
-            question: trimmed,
-            time: nowLabel,
-            status: 'failed',
-            pinned: false,
-          },
-          ...prev,
-        ]);
+        setTurns(prev =>
+          prev.map(t =>
+            t.id === tempTurnId
+              ? { ...t, isLoading: false }
+              : t,
+          ),
+        );
+        void refreshConversations();
       }
     },
-    [execute],
+    [activeConversationId, elapsedMs, execute, refreshConversations],
   );
 
-  const handleSelectHistory = (item: HistoryItem) => {
-    setActiveHistoryId(item.id);
-    if (item.response) {
-      hydrate(item.response, item.question);
-      setSession(responseToSession(item.response, item.question, item.pinned));
-    } else {
-      void runQuery(item.question);
+  // Sync hook error onto the latest pending/failed turn when execute() returns null
+  useEffect(() => {
+    if (!error) return;
+    setTurns(prev => {
+      if (!prev.length) return prev;
+      const last = prev[prev.length - 1];
+      if (last.session || last.error) return prev;
+      return [
+        ...prev.slice(0, -1),
+        { ...last, isLoading: false, error },
+      ];
+    });
+  }, [error]);
+
+  const handleSelectHistory = async (item: HistoryItem) => {
+    setActiveConversationId(item.id);
+    try {
+      const detail = await sqlConversationsApi.get(item.id);
+      const messages = detail.messages || [];
+      const parsedTurns: ConversationTurn[] = [];
+      let pendingUserQuestion: string | null = null;
+
+      for (let i = 0; i < messages.length; i++) {
+        const msg = messages[i];
+        if (msg.role === 'user') {
+          if (pendingUserQuestion !== null) {
+            parsedTurns.push({
+              id: `msg-${i - 1}`,
+              question: pendingUserQuestion,
+              session: null,
+              elapsedMs: null,
+              isLoading: false,
+            });
+          }
+          pendingUserQuestion = msg.content || item.question;
+        } else if (msg.role === 'assistant') {
+          const savedResp = msg.metadata?.response as QueryResponse | undefined;
+          const qText = savedResp?.question || pendingUserQuestion || item.question;
+          parsedTurns.push({
+            id: msg.id || savedResp?.query_id || `msg-${i}`,
+            question: qText,
+            session: savedResp
+              ? responseToSession(
+                { ...savedResp, conversation_id: detail.conversation.id },
+                qText,
+                item.pinned,
+              )
+              : null,
+            elapsedMs: null,
+            isLoading: false,
+          });
+          pendingUserQuestion = null;
+        }
+      }
+
+      if (pendingUserQuestion !== null) {
+        parsedTurns.push({
+          id: `msg-last-user`,
+          question: pendingUserQuestion,
+          session: null,
+          elapsedMs: null,
+          isLoading: false,
+        });
+      }
+
+      setTurns(parsedTurns);
+      const lastWithSession = [...parsedTurns].reverse().find(t => t.session);
+      if (lastWithSession?.session) {
+        hydrate(
+          {
+            query_id: lastWithSession.session.queryId,
+            question: lastWithSession.session.question,
+            sql: lastWithSession.session.sql,
+            status: lastWithSession.session.status,
+            selected_model: lastWithSession.session.selectedModel ?? null,
+            confidence: lastWithSession.session.confidence ?? null,
+            review_reason: lastWithSession.session.reviewReason ?? null,
+            requires_review: lastWithSession.session.requiresReview ?? false,
+            correction_history: [],
+            suggested_chart_type: lastWithSession.session.suggestedChartType,
+            report_template: lastWithSession.session.reportTemplate,
+            data: {
+              columns: lastWithSession.session.columns,
+              rows: lastWithSession.session.rows,
+              row_count: lastWithSession.session.rowCount,
+            },
+          } as QueryResponse,
+          lastWithSession.question,
+        );
+      } else {
+        reset();
+      }
+    } catch (err) {
+      setTurns([]);
+      reset();
+      console.error('Load SQL conversation failed:', err);
     }
   };
 
-  const handleDeleteHistory = (id: string) => {
+  const handleDeleteHistory = async (id: string) => {
+    try {
+      await sqlConversationsApi.delete(id);
+    } catch (err) {
+      console.error('Delete SQL conversation failed:', err);
+    }
     setHistoryItems(prev => prev.filter(i => i.id !== id));
-    if (activeHistoryId === id) {
-      setActiveHistoryId(null);
-      setSession(null);
+    if (activeConversationId === id) {
+      setActiveConversationId(null);
+      setTurns([]);
       reset();
     }
   };
 
   const handleNewQuery = () => {
-    setActiveHistoryId(null);
-    setSession(null);
+    setActiveConversationId(null);
+    setTurns([]);
     reset();
     textareaRef.current?.focus();
   };
 
-  const handleTogglePin = (dashboardName?: string) => {
-    setSession(prev => {
-      if (!prev) return prev;
-      const nextPinned = !prev.pinned;
-      const nextDashboard = nextPinned ? dashboardName : undefined;
-      if (activeHistoryId) {
-        setHistoryItems(items =>
-          items.map(i => (i.id === activeHistoryId ? { ...i, pinned: nextPinned } : i)),
-        );
-      }
-      return { ...prev, pinned: nextPinned, pinnedDashboard: nextDashboard };
-    });
+  const handleTogglePin = (turnId: string, dashboardName?: string) => {
+    setTurns(prev =>
+      prev.map(t => {
+        if (t.id !== turnId || !t.session) return t;
+        const nextPinned = !t.session.pinned;
+        const nextDashboard = nextPinned ? dashboardName : undefined;
+        if (activeConversationId) {
+          setHistoryItems(items =>
+            items.map(i => (i.id === activeConversationId ? { ...i, pinned: nextPinned } : i)),
+          );
+        }
+        return {
+          ...t,
+          session: { ...t.session, pinned: nextPinned, pinnedDashboard: nextDashboard },
+        };
+      }),
+    );
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -879,9 +1076,9 @@ export default function AIQueryPage() {
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
         items={historyItems}
-        onSelectItem={handleSelectHistory}
-        onDeleteItem={handleDeleteHistory}
-        activeId={activeHistoryId}
+        onSelectItem={item => { void handleSelectHistory(item); }}
+        onDeleteItem={id => { void handleDeleteHistory(id); }}
+        activeId={activeConversationId}
       />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -923,43 +1120,46 @@ export default function AIQueryPage() {
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          <div className="max-w-3xl mx-auto px-5 py-5">
-            {stage === 'idle' && !session && !error && (
+          <div className="max-w-3xl mx-auto px-5 py-5 space-y-6">
+            {turns.length === 0 && (
               <WelcomeState onSuggestion={q => { setInput(q); textareaRef.current?.focus(); }} />
             )}
 
-            {(isLoading || stage === 'error') && !session && (
-              <div className="space-y-4 animate-fade-in">
-                {lastQuestion && (
+            {turns.map((turn, idx) => {
+              const isLast = idx === turns.length - 1;
+              return (
+                <div key={turn.id} className="space-y-4 animate-fade-in">
                   <div className="flex justify-end">
                     <div className="bg-primary-600 text-white text-sm px-4 py-3 rounded-2xl rounded-tr-sm max-w-md leading-relaxed">
-                      {lastQuestion}
+                      {turn.question}
                     </div>
                   </div>
-                )}
-                <ProcessingTimeline step={stage} question={lastQuestion} error={error} />
-                {error && lastQuestion && (
-                  <ErrorBanner error={error} onRetry={() => void runQuery(lastQuestion)} />
-                )}
-              </div>
-            )}
 
-            {session && (
-              <div className="space-y-4 animate-fade-in">
-                <div className="flex justify-end">
-                  <div className="bg-primary-600 text-white text-sm px-4 py-3 rounded-2xl rounded-tr-sm max-w-md leading-relaxed">
-                    {session.question}
-                  </div>
+                  {turn.isLoading && (
+                    <ProcessingTimeline
+                      step={isLast ? stage : 'executing'}
+                      question={turn.question}
+                      error={turn.error ?? null}
+                    />
+                  )}
+
+                  {!turn.isLoading && turn.error && (
+                    <ErrorBanner error={turn.error} onRetry={() => void runQuery(turn.question)} />
+                  )}
+
+                  {turn.session && (
+                    <QueryResult
+                      session={turn.session}
+                      elapsedMs={turn.elapsedMs}
+                      onRerun={q => void runQuery(q)}
+                      onTogglePin={dashboardName => handleTogglePin(turn.id, dashboardName)}
+                    />
+                  )}
                 </div>
-                {error && <ErrorBanner error={error} onRetry={() => void runQuery(session.question)} />}
-                <QueryResult
-                  session={session}
-                  elapsedMs={elapsedMs}
-                  onRerun={q => void runQuery(q)}
-                  onTogglePin={handleTogglePin}
-                />
-              </div>
-            )}
+              );
+            })}
+
+            <div ref={bottomRef} />
           </div>
         </div>
 
