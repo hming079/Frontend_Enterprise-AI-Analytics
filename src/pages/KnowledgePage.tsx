@@ -3,47 +3,9 @@ import {
   BookOpen, Send, FileText, X, ExternalLink, CheckCircle, Sparkles, User,
   Clock, Search, Plus, MoreHorizontal, MessageSquare, ThumbsUp, ThumbsDown, AlertCircle
 } from 'lucide-react';
+import { ragApi, ragConversationsApi } from '../lib/api';
 
 // ─── Config & Auth Helper ─────────────────────────────────────────────────────
-
-const API_BASE = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL
-  ?? 'http://localhost:8443';
-
-function getAuthToken(): string | null {
-  return (
-    localStorage.getItem('access_token') ||
-    localStorage.getItem('token') ||
-    sessionStorage.getItem('access_token') ||
-    null
-  );
-}
-
-async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getAuthToken();
-  const headers = new Headers(init.headers);
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
-  }
-
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const err = await res.json();
-      detail = typeof err?.detail === 'string' ? err.detail : JSON.stringify(err?.detail ?? err);
-    } catch {
-      const txt = await res.text().catch(() => '');
-      if (txt) detail = txt;
-    }
-    throw new Error(`${res.status}: ${detail}`);
-  }
-  return res.json() as Promise<T>;
-}
-
-// ─── Types (aligned with rag.py) ──────────────────────────────────────────────
 
 interface ApiCitation {
   citation_id: number;
@@ -66,6 +28,7 @@ interface RagQueryResponse {
   latency_ms: number;
   tokens: { prompt: number; completion: number; total: number };
   history_id: number | null;
+  conversation_id?: string | null;
 }
 
 interface KnowledgeBaseItem {
@@ -130,26 +93,11 @@ function mapCitationsToSources(citations: ApiCitation[] = [], maxSimilarity?: nu
   }));
 }
 
-// ─── Local Session History (fallback until GET /rag/history exists) ───────────
-
-const STORAGE_KEY = 'enterprise_rag_history_v1';
-
-function loadSavedThreads(): Record<string, Message[]> {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-  } catch {
-    return {};
-  }
-}
-
-function saveThread(id: string, messages: Message[]) {
-  try {
-    const current = loadSavedThreads();
-    current[id] = messages.filter(m => !m.loading);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
-  } catch {
-    // ignore storage quota errors
-  }
+function formatTimeLabel(iso?: string): string {
+  if (!iso) return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 const suggestions = [
@@ -210,7 +158,7 @@ function KnowledgeHistoryDrawer({
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 flex-shrink-0">
           <div>
             <p className="text-xs font-semibold text-slate-900">Chat History</p>
-            <p className="text-[10px] text-slate-400">Lịch sử phiên hiện tại</p>
+            <p className="text-[10px] text-slate-400">Đồng bộ PostgreSQL (RAG)</p>
           </div>
           <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600">
             <X size={14} />
@@ -324,7 +272,25 @@ function KnowledgeHistoryDrawer({
 // ─── Source Preview Panel ─────────────────────────────────────────────────────
 
 function SourcePanel({ source, onClose }: { source: Source; onClose: () => void }) {
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState<string | null>(null);
   const score = source.score ?? 0;
+
+  const handleOpenDocument = async () => {
+    setOpening(true);
+    setOpenError(null);
+    try {
+      const blob = await ragApi.source(source.id);
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setOpenError(err instanceof Error ? err.message : 'Không thể mở tài liệu');
+    } finally {
+      setOpening(false);
+    }
+  };
+
   return (
     <div className="w-72 border-l border-slate-200 bg-white flex flex-col flex-shrink-0">
       <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
@@ -360,11 +326,15 @@ function SourcePanel({ source, onClose }: { source: Source; onClose: () => void 
           </div>
         )}
         <button
-          onClick={() => window.open(`${API_BASE}/storage/uploads/${encodeURIComponent(source.file)}`, '_blank', 'noopener,noreferrer')}
-          className="w-full mt-4 flex items-center justify-center gap-1.5 py-2 px-4 border border-violet-200 rounded-lg text-xs font-medium text-violet-600 hover:bg-violet-50 transition-colors"
+          onClick={() => { void handleOpenDocument(); }}
+          disabled={opening}
+          className="w-full mt-4 flex items-center justify-center gap-1.5 py-2 px-4 border border-violet-200 rounded-lg text-xs font-medium text-violet-600 hover:bg-violet-50 disabled:opacity-50 transition-colors"
         >
-          <ExternalLink size={12} />Open Document
+          <ExternalLink size={12} />{opening ? 'Opening...' : 'Open Document'}
         </button>
+        {openError && (
+          <p className="mt-2 text-[11px] text-red-600">Không mở được file: {openError}</p>
+        )}
       </div>
     </div>
   );
@@ -517,21 +487,7 @@ export default function KnowledgePage() {
   const [selectedKb, setSelectedKb] = useState<string>('');
   const [ragMode, setRagMode] = useState<'graph_rag' | 'hybrid_rag'>('graph_rag');
   const [docCount, setDocCount] = useState<number | null>(null);
-
-  const [savedThreads, setSavedThreads] = useState<Record<string, Message[]>>(() => loadSavedThreads());
-  const [historyItems, setHistoryItems] = useState<ConvHistory[]>(() => {
-    const threads = loadSavedThreads();
-    return Object.entries(threads).map(([id, msgs]) => {
-      const firstUser = msgs.find(m => m.role === 'user');
-      const lastAi = [...msgs].reverse().find(m => m.role === 'assistant');
-      return {
-        id,
-        question: firstUser?.content || 'Cuộc hội thoại',
-        time: new Date(Number(id) || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        citations: lastAi?.sources?.length || 0,
-      };
-    }).reverse();
-  });
+  const [historyItems, setHistoryItems] = useState<ConvHistory[]>([]);
 
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -539,11 +495,32 @@ export default function KnowledgePage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  const refreshConversations = useCallback(async () => {
+    try {
+      const list = await ragConversationsApi.list();
+      setHistoryItems(
+        list.map(conv => ({
+          id: conv.id,
+          question: conv.title,
+          time: formatTimeLabel(conv.updated_at),
+          citations: 0,
+          category: conv.kb_name || undefined,
+        })),
+      );
+    } catch {
+      // Giữ rỗng nếu chưa đăng nhập hoặc DB chưa migrate
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshConversations();
+  }, [refreshConversations]);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const kbs = await apiFetch<KnowledgeBaseItem[]>('/api/v1/kb');
+        const kbs = await ragApi.knowledgeBases();
         if (cancelled) return;
         const names = kbs.map(k => k.kb_name || k.name || '').filter(Boolean);
         setKbList(names);
@@ -558,8 +535,7 @@ export default function KnowledgePage() {
     let cancelled = false;
     (async () => {
       try {
-        const qs = selectedKb ? `?kb_name=${encodeURIComponent(selectedKb)}` : '';
-        const docs = await apiFetch<DocumentItem[]>(`/api/v1/documents${qs}`);
+        const docs = await ragApi.documents(selectedKb) as DocumentItem[];
         if (!cancelled) setDocCount(Array.isArray(docs) ? docs.length : 0);
       } catch {
         if (!cancelled) setDocCount(null);
@@ -576,29 +552,27 @@ export default function KnowledgePage() {
     setLoading(true);
     setSelectedSource(null);
 
-    const convId = activeConvId || Date.now().toString();
-    if (!activeConvId) setActiveConvId(convId);
-
     const userMsg: Message = { id: `${Date.now()}-u`, role: 'user', content: trimmed };
     const loadMsg: Message = { id: `${Date.now()}-l`, role: 'assistant', content: '', loading: true };
-    const nextWithLoading = [...messages, userMsg, loadMsg];
-    setMessages(nextWithLoading);
+    setMessages(prev => [...prev, userMsg, loadMsg]);
 
     try {
-      const data = await apiFetch<RagQueryResponse>('/api/v1/query/rag', {
-        method: 'POST',
-        body: JSON.stringify({
-          question: trimmed,
-          kb_name: selectedKb || null,
-          rag_mode: ragMode,
-        }),
+      const data = await ragApi.query<RagQueryResponse>({
+        question: trimmed,
+        kb_name: selectedKb || null,
+        rag_mode: ragMode,
+        conversation_id: activeConvId,
       });
 
+      const resolvedConvId = data.conversation_id || activeConvId;
+      if (resolvedConvId) setActiveConvId(resolvedConvId);
+
+      const sources = mapCitationsToSources(data.citations, data.max_similarity);
       const aiMsg: Message = {
         id: `${Date.now()}-a`,
         role: 'assistant',
         content: data.answer,
-        sources: mapCitationsToSources(data.citations, data.max_similarity),
+        sources,
         historyId: data.history_id,
         feedback: null,
         meta: {
@@ -610,20 +584,21 @@ export default function KnowledgePage() {
         },
       };
 
-      const finalThread = [...messages, userMsg, aiMsg];
-      setMessages(finalThread);
-      saveThread(convId, finalThread);
-      setSavedThreads(loadSavedThreads());
-      setHistoryItems(prev => {
-        const without = prev.filter(i => i.id !== convId);
-        return [{
-          id: convId,
-          question: trimmed,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          citations: aiMsg.sources?.length || 0,
-          category: selectedKb || undefined,
-        }, ...without];
-      });
+      setMessages(prev => [...prev.filter(m => !m.loading), aiMsg]);
+
+      if (resolvedConvId) {
+        setHistoryItems(prev => [
+          {
+            id: resolvedConvId,
+            question: prev.find(i => i.id === resolvedConvId)?.question || trimmed,
+            time: formatTimeLabel(),
+            citations: sources.length,
+            category: selectedKb || undefined,
+          },
+          ...prev.filter(i => i.id !== resolvedConvId),
+        ]);
+        void refreshConversations();
+      }
     } catch (err) {
       const errMsg: Message = {
         id: `${Date.now()}-e`,
@@ -631,44 +606,62 @@ export default function KnowledgePage() {
         error: true,
         content: `Không thể truy vấn RAG: ${err instanceof Error ? err.message : 'Lỗi không xác định'}`,
       };
-      setMessages([...messages, userMsg, errMsg]);
+      setMessages(prev => [...prev.filter(m => !m.loading), errMsg]);
     } finally {
       setLoading(false);
     }
-  }, [activeConvId, loading, messages, ragMode, selectedKb]);
+  }, [activeConvId, loading, ragMode, refreshConversations, selectedKb]);
 
   const handleFeedback = useCallback(async (msgId: string, historyId: number, rating: 'HELPFUL' | 'UNHELPFUL') => {
     try {
-      await apiFetch(`/api/v1/rag/history/${historyId}/feedback`, {
-        method: 'POST',
-        body: JSON.stringify({ feedback: rating }),
-      });
-      setMessages(prev => {
-        const updated = prev.map(m => (m.id === msgId ? { ...m, feedback: rating } : m));
-        if (activeConvId) {
-          saveThread(activeConvId, updated);
-          setSavedThreads(loadSavedThreads());
-        }
-        return updated;
-      });
+      await ragApi.feedback(historyId, rating);
+      setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, feedback: rating } : m)));
     } catch (err) {
       console.error('Feedback failed:', err);
     }
-  }, [activeConvId]);
+  }, []);
 
-  const handleSelectConv = (id: string) => {
+  const handleSelectConv = async (id: string) => {
     setActiveConvId(id);
-    setMessages(savedThreads[id] || INITIAL_MESSAGES);
     setSelectedSource(null);
-  };
-
-  const handleDeleteConv = (id: string) => {
-    const current = loadSavedThreads();
-    delete current[id];
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
-    setSavedThreads(current);
-    setHistoryItems(prev => prev.filter(i => i.id !== id));
-    if (activeConvId === id) handleNewConversation();
+    setLoading(true);
+    try {
+      const detail = await ragConversationsApi.get(id);
+      if (detail.conversation.kb_name) setSelectedKb(detail.conversation.kb_name);
+      const mapped: Message[] = (detail.messages || []).map(m => {
+        const citations = Array.isArray(m.metadata?.citations) ? m.metadata.citations : [];
+        return {
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          historyId: m.rag_history_id ?? null,
+          feedback: m.feedback === 'HELPFUL' || m.feedback === 'UNHELPFUL' ? m.feedback : null,
+          sources: m.role === 'assistant' ? mapCitationsToSources(citations) : undefined,
+          meta: m.role === 'assistant' && m.metadata?.rag_mode
+            ? {
+              ragMode: String(m.metadata.rag_mode),
+              graphNodes: 0,
+              latencyMs: 0,
+              model: '',
+              isFallback: false,
+            }
+            : undefined,
+        };
+      });
+      setMessages(mapped.length ? mapped : INITIAL_MESSAGES);
+    } catch (err) {
+      setMessages([
+        ...INITIAL_MESSAGES,
+        {
+          id: `${Date.now()}-err`,
+          role: 'assistant',
+          error: true,
+          content: `Không thể tải hội thoại: ${err instanceof Error ? err.message : 'Lỗi không xác định'}`,
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleNewConversation = () => {
@@ -678,6 +671,16 @@ export default function KnowledgePage() {
     setInput('');
   };
 
+  const handleDeleteConv = async (id: string) => {
+    try {
+      await ragConversationsApi.delete(id);
+    } catch (err) {
+      console.error('Delete RAG conversation failed:', err);
+    }
+    setHistoryItems(prev => prev.filter(i => i.id !== id));
+    if (activeConvId === id) handleNewConversation();
+  };
+
   const isDefaultState = messages.length <= 1;
 
   return (
@@ -685,8 +688,8 @@ export default function KnowledgePage() {
       <KnowledgeHistoryDrawer
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
-        onSelectConv={handleSelectConv}
-        onDeleteConv={handleDeleteConv}
+        onSelectConv={id => { void handleSelectConv(id); }}
+        onDeleteConv={id => { void handleDeleteConv(id); }}
         activeId={activeConvId}
         items={historyItems}
       />
@@ -755,7 +758,7 @@ export default function KnowledgePage() {
                 {suggestions.map(s => (
                   <button
                     key={s}
-                    onClick={() => sendMessage(s)}
+                    onClick={() => { void sendMessage(s); }}
                     className="w-full flex items-center gap-2 px-4 py-3 bg-white border border-slate-200 rounded-xl hover:border-violet-300 hover:bg-violet-50/50 text-left transition-all group"
                   >
                     <div className="w-1.5 h-1.5 rounded-full bg-slate-300 group-hover:bg-violet-400 flex-shrink-0" />
@@ -771,7 +774,7 @@ export default function KnowledgePage() {
                   key={msg.id}
                   msg={msg}
                   onSourceClick={setSelectedSource}
-                  onFeedback={handleFeedback}
+                  onFeedback={(msgId, historyId, rating) => { void handleFeedback(msgId, historyId, rating); }}
                 />
               ))}
             </div>
@@ -784,13 +787,13 @@ export default function KnowledgePage() {
             <textarea
               value={input}
               onChange={e => setInput(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(input); } }}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void sendMessage(input); } }}
               placeholder="Đặt câu hỏi về chính sách, quy trình hoặc nghiệp vụ..."
               rows={2}
               className="flex-1 px-4 py-3 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 resize-none placeholder-slate-400 text-slate-900 leading-relaxed"
             />
             <button
-              onClick={() => sendMessage(input)}
+              onClick={() => { void sendMessage(input); }}
               disabled={!input.trim() || loading}
               className="px-4 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white rounded-xl transition-colors flex items-center justify-center"
             >
