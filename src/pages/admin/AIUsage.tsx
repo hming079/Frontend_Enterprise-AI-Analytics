@@ -14,8 +14,8 @@ const userUsage = [
 ];
 
 const moduleUsage = [
-  { name: 'Text-to-SQL', value: 64, color: '#4338CA' },
-  { name: 'RAG / Knowledge', value: 28, color: '#7C3AED' },
+  { name: 'Text-to-SQL', value: 64, color: '#1E40AF' },
+  { name: 'RAG / Knowledge', value: 28, color: '#D97706' },
   { name: 'Explanation', value: 8, color: '#60A5FA' },
 ];
 
@@ -49,7 +49,7 @@ export default function AIUsage() {
   const usagePct = Math.round((tokenUsed / tokenLimit) * 100);
 
   return (
-    <div className="p-6 animate-fade-in space-y-6">
+    <div className="p-4 md:p-6 animate-fade-in space-y-6">
       <div>
         <div className="flex items-center gap-2">
           <Zap size={20} className="text-amber-500" />
@@ -61,22 +61,22 @@ export default function AIUsage() {
       {/* Warning Banner */}
       {usagePct > 65 && (
         <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-xl">
-          <AlertTriangle size={16} className="text-amber-600 flex-shrink-0" />
+          <AlertTriangle size={16} className="text-amber-700 flex-shrink-0" />
           <div>
             <p className="text-xs font-600 text-amber-800">Approaching Monthly Token Limit</p>
             <p className="text-xs text-amber-700 mt-0.5">You've used {usagePct}% of your monthly quota. Current period ends Nov 30, 2026.</p>
           </div>
-          <button className="ml-auto px-3 py-1.5 text-xs bg-amber-600 text-white rounded-lg font-500 hover:bg-amber-700">Upgrade Plan</button>
+          <button className="ml-auto px-3 py-1.5 text-xs bg-amber-700 text-white rounded-lg font-500 hover:bg-amber-800">Upgrade Plan</button>
         </div>
       )}
 
       {/* KPI Row */}
-      <div className="grid grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         {[
-          { label: 'Total Requests', value: '1,284', sub: 'Today', icon: TrendingUp, color: 'text-indigo-600', bg: 'bg-indigo-50' },
-          { label: 'Tokens Used', value: '2.4M', sub: `${usagePct}% of ${(tokenLimit / 1000000).toFixed(1)}M limit`, icon: Zap, color: 'text-amber-600', bg: 'bg-amber-50' },
-          { label: 'Est. Cost', value: '$12.40', sub: 'This month', icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-          { label: 'Avg Latency', value: '1.82s', sub: 'P50 response time', icon: Clock, color: 'text-violet-600', bg: 'bg-violet-50' },
+          { label: 'Total Requests', value: '1,284', sub: 'Today', icon: TrendingUp, color: 'text-primary-600', bg: 'bg-primary-50' },
+          { label: 'Tokens Used', value: '2.4M', sub: `${usagePct}% of ${(tokenLimit / 1000000).toFixed(1)}M limit`, icon: Zap, color: 'text-amber-700', bg: 'bg-amber-50' },
+          { label: 'Est. Cost', value: '$12.40', sub: 'This month', icon: CheckCircle, color: 'text-emerald-700', bg: 'bg-emerald-50' },
+          { label: 'Avg Latency', value: '1.82s', sub: 'P50 response time', icon: Clock, color: 'text-sky-700', bg: 'bg-sky-50' },
           { label: 'Success Rate', value: '94.8%', sub: '1,217 / 1,284 OK', icon: CheckCircle, color: 'text-teal-600', bg: 'bg-teal-50' },
         ].map(kpi => {
           const Icon = kpi.icon;
@@ -86,8 +86,8 @@ export default function AIUsage() {
                 <Icon size={16} className={kpi.color} />
               </div>
               <div className="text-lg font-700 text-slate-900">{kpi.value}</div>
-              <div className="text-[11px] font-500 text-slate-600 mt-0.5">{kpi.label}</div>
-              <div className="text-[10px] text-slate-400">{kpi.sub}</div>
+              <div className="text-xs font-500 text-slate-600 mt-0.5">{kpi.label}</div>
+              <div className="text-xs text-slate-500">{kpi.sub}</div>
             </div>
           );
         })}
@@ -101,7 +101,7 @@ export default function AIUsage() {
         </div>
         <div className="flex items-center justify-between text-xs mb-2">
           <span className="text-slate-500">2,400,000 / 3,500,000 tokens used</span>
-          <span className={`font-600 ${usagePct > 80 ? 'text-red-600' : usagePct > 65 ? 'text-amber-600' : 'text-emerald-600'}`}>{usagePct}%</span>
+          <span className={`font-600 ${usagePct > 80 ? 'text-red-600' : usagePct > 65 ? 'text-amber-700' : 'text-emerald-700'}`}>{usagePct}%</span>
         </div>
         <div className="h-3 bg-slate-100 rounded-full overflow-hidden">
           <div
@@ -109,7 +109,7 @@ export default function AIUsage() {
             style={{ width: `${usagePct}%` }}
           />
         </div>
-        <div className="flex justify-between text-[10px] text-slate-400 mt-1">
+        <div className="flex justify-between text-xs text-slate-500 mt-1">
           <span>0</span>
           <span className="text-amber-500">Alert at 80%</span>
           <span>3.5M limit</span>
@@ -125,15 +125,15 @@ export default function AIUsage() {
             <AreaChart data={aiUsageData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
               <defs>
                 <linearGradient id="tokenGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.15} />
-                  <stop offset="95%" stopColor="#7C3AED" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#1E40AF" stopOpacity={0.15} />
+                  <stop offset="95%" stopColor="#1E40AF" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#94A3B8' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 10, fill: '#94A3B8' }} axisLine={false} tickLine={false} tickFormatter={v => `${(v / 1000).toFixed(0)}K`} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+              <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#475569' }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 12, fill: '#475569' }} axisLine={false} tickLine={false} tickFormatter={v => `${(v / 1000).toFixed(0)}K`} />
               <Tooltip content={<CustomTooltip />} />
-              <Area type="monotone" dataKey="tokens" name="Tokens" stroke="#7C3AED" strokeWidth={2} fill="url(#tokenGrad)" dot={false} />
+              <Area type="monotone" dataKey="tokens" name="Tokens" stroke="#1E40AF" strokeWidth={2} fill="url(#tokenGrad)" dot={false} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -178,15 +178,15 @@ export default function AIUsage() {
               <div key={u.user}>
                 <div className="flex justify-between text-xs mb-1">
                   <div className="flex items-center gap-2">
-                    <div className="w-5 h-5 rounded-full bg-indigo-100 flex items-center justify-center">
-                      <span className="text-[10px] font-700 text-indigo-700">{i + 1}</span>
+                    <div className="w-5 h-5 rounded-full bg-primary-100 flex items-center justify-center">
+                      <span className="text-xs font-700 text-primary-700">{i + 1}</span>
                     </div>
                     <span className="font-500 text-slate-700">{u.user}</span>
                   </div>
                   <span className="text-slate-500">{u.requests} req · {(u.tokens / 1000).toFixed(0)}K tokens</span>
                 </div>
                 <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${(u.tokens / 480000) * 100}%` }} />
+                  <div className="h-full bg-primary-500 rounded-full" style={{ width: `${(u.tokens / 480000) * 100}%` }} />
                 </div>
               </div>
             ))}
@@ -194,15 +194,19 @@ export default function AIUsage() {
         </div>
 
         <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <h3 className="text-sm font-600 text-slate-900 mb-4">LLM Response Latency</h3>
+          <h3 className="text-sm font-600 text-slate-900 mb-2">LLM Response Latency</h3>
+          <div className="flex items-center gap-4 text-xs text-slate-600 mb-3">
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 bg-primary-600 rounded-sm" />P50</span>
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 bg-amber-600 rounded-sm" />P95</span>
+          </div>
           <ResponsiveContainer width="100%" height={160}>
             <BarChart data={latencyData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#94A3B8' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 10, fill: '#94A3B8' }} axisLine={false} tickLine={false} tickFormatter={v => `${v}s`} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+              <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#475569' }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 12, fill: '#475569' }} axisLine={false} tickLine={false} tickFormatter={v => `${v}s`} />
               <Tooltip content={<CustomTooltip />} />
-              <Bar dataKey="p50" name="P50" fill="#4338CA" radius={[2, 2, 0, 0]} />
-              <Bar dataKey="p95" name="P95" fill="#7C3AED" radius={[2, 2, 0, 0]} />
+              <Bar dataKey="p50" name="P50" fill="#1E40AF" radius={[2, 2, 0, 0]} />
+              <Bar dataKey="p95" name="P95" fill="#D97706" radius={[2, 2, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

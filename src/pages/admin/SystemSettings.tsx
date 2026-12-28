@@ -26,18 +26,18 @@ export default function SystemSettings() {
   };
 
   return (
-    <div className="p-6 animate-fade-in">
+    <div className="p-4 md:p-6 animate-fade-in">
       <div className="mb-6">
         <div className="flex items-center gap-2 mb-1">
-          <Settings size={20} className="text-indigo-600" />
+          <Settings size={20} className="text-primary-600" />
           <h2 className="text-xl font-700 text-slate-900">System Settings</h2>
         </div>
         <p className="text-sm text-slate-500">Configure platform behavior, security, AI providers and logging.</p>
       </div>
 
-      <div className="flex gap-6">
+      <div className="flex flex-col lg:flex-row gap-6">
         {/* Sidebar nav */}
-        <div className="w-48 flex-shrink-0">
+        <div className="w-full lg:w-48 flex-shrink-0">
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
             {sections.map(s => {
               const Icon = s.icon;
@@ -46,12 +46,12 @@ export default function SystemSettings() {
                   key={s.id}
                   onClick={() => setActiveSection(s.id)}
                   className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-xs text-left transition-colors border-b border-slate-50 last:border-0 ${
-                    activeSection === s.id ? 'bg-indigo-50 text-indigo-700 font-500' : 'text-slate-600 hover:bg-slate-50'
+                    activeSection === s.id ? 'bg-primary-50 text-primary-700 font-500' : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  <Icon size={14} className={activeSection === s.id ? 'text-indigo-600' : 'text-slate-400'} />
+                  <Icon size={14} className={activeSection === s.id ? 'text-primary-600' : 'text-slate-500'} />
                   {s.label}
-                  <ChevronRight size={12} className="ml-auto text-slate-300" />
+                  <ChevronRight size={12} className="ml-auto text-slate-400" />
                 </button>
               );
             })}
@@ -59,26 +59,26 @@ export default function SystemSettings() {
         </div>
 
         {/* Content */}
-        <div className="flex-1">
+        <div className="flex-1 min-w-0">
           <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-6">
             {activeSection === 'general' && (
               <>
                 <h3 className="text-sm font-600 text-slate-900 pb-3 border-b border-slate-100">General Settings</h3>
-                <div className="grid grid-cols-2 gap-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   <div>
-                    <label className="block text-xs font-500 text-slate-700 mb-1.5">Platform Name</label>
-                    <input defaultValue="Enterprise AI Analytics" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                    <label htmlFor="systemsettings-platform-name" className="block text-xs font-500 text-slate-700 mb-1.5">Platform Name</label>
+                    <input id="systemsettings-platform-name" defaultValue="Enterprise AI Analytics" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
                   </div>
                   <div>
-                    <label className="block text-xs font-500 text-slate-700 mb-1.5">Default Language</label>
-                    <select className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none">
+                    <label htmlFor="systemsettings-default-language" className="block text-xs font-500 text-slate-700 mb-1.5">Default Language</label>
+                    <select id="systemsettings-default-language" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none">
                       <option>Vietnamese (vi)</option>
                       <option>English (en)</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-500 text-slate-700 mb-1.5">Session Timeout</label>
-                    <select className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none">
+                    <label htmlFor="systemsettings-session-timeout" className="block text-xs font-500 text-slate-700 mb-1.5">Session Timeout</label>
+                    <select id="systemsettings-session-timeout" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none">
                       <option>30 minutes</option>
                       <option>1 hour</option>
                       <option>4 hours</option>
@@ -86,8 +86,8 @@ export default function SystemSettings() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-500 text-slate-700 mb-1.5">Timezone</label>
-                    <select className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none">
+                    <label htmlFor="systemsettings-timezone" className="block text-xs font-500 text-slate-700 mb-1.5">Timezone</label>
+                    <select id="systemsettings-timezone" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none">
                       <option>Asia/Ho_Chi_Minh (UTC+7)</option>
                       <option>UTC</option>
                     </select>
@@ -96,9 +96,9 @@ export default function SystemSettings() {
                 <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
                   <div>
                     <p className="text-xs font-500 text-slate-900">Maintenance Mode</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">Temporarily disable access for all users except administrators</p>
+                    <p className="text-xs text-slate-500 mt-0.5">Temporarily disable access for all users except administrators</p>
                   </div>
-                  <button className="relative w-11 h-6 bg-slate-200 rounded-full transition-colors">
+                  <button aria-label="Maintenance mode" role="switch" aria-checked={false} className="relative w-11 h-6 bg-slate-200 rounded-full transition-colors">
                     <div className="absolute left-1 top-1 w-4 h-4 bg-white rounded-full shadow transition-transform" />
                   </button>
                 </div>
@@ -109,7 +109,7 @@ export default function SystemSettings() {
               <>
                 <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
                   <h3 className="text-sm font-600 text-slate-900">LLM Provider Configuration</h3>
-                  <div className="flex items-center gap-1.5 ml-auto text-xs text-emerald-600">
+                  <div className="flex items-center gap-1.5 ml-auto text-xs text-emerald-700">
                     <CheckCircle size={12} />
                     <span className="font-500">Connected</span>
                   </div>
@@ -117,18 +117,18 @@ export default function SystemSettings() {
 
                 <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
                   <div className="flex items-center gap-2">
-                    <Lock size={13} className="text-amber-600" />
+                    <Lock size={13} className="text-amber-700" />
                     <p className="text-xs text-amber-700">API keys are encrypted and never exposed in the UI. Use environment variables for production deployments.</p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   <div>
-                    <label className="block text-xs font-500 text-slate-700 mb-1.5">Provider</label>
-                    <select
+                    <label htmlFor="systemsettings-provider" className="block text-xs font-500 text-slate-700 mb-1.5">Provider</label>
+                    <select id="systemsettings-provider"
                       value={provider}
                       onChange={e => setProvider(e.target.value)}
-                      className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40"
                     >
                       <option value="gemini">Google Gemini</option>
                       <option value="openai">OpenAI</option>
@@ -137,11 +137,11 @@ export default function SystemSettings() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-500 text-slate-700 mb-1.5">Model</label>
-                    <select
+                    <label htmlFor="systemsettings-model" className="block text-xs font-500 text-slate-700 mb-1.5">Model</label>
+                    <select id="systemsettings-model"
                       value={model}
                       onChange={e => setModel(e.target.value)}
-                      className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40"
                     >
                       {provider === 'gemini' && (
                         <>
@@ -160,41 +160,41 @@ export default function SystemSettings() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-500 text-slate-700 mb-1.5">API Key</label>
+                    <label htmlFor="systemsettings-api-key" className="block text-xs font-500 text-slate-700 mb-1.5">API Key</label>
                     <div className="relative">
-                      <input
+                      <input id="systemsettings-api-key"
                         type={showKey ? 'text' : 'password'}
                         defaultValue="sk-••••••••••••••••••••"
-                        className="w-full px-3 py-2.5 pr-10 text-sm border border-slate-200 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full px-3 py-2.5 pr-10 text-sm border border-slate-200 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/40"
                       />
-                      <button onClick={() => setShowKey(!showKey)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
+                      <button aria-label={showKey ? 'Hide API key' : 'Show API key'} onClick={() => setShowKey(!showKey)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">
                         {showKey ? <EyeOff size={13} /> : <Eye size={13} />}
                       </button>
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-500 text-slate-700 mb-1.5">Max Tokens</label>
-                    <input
+                    <label htmlFor="systemsettings-max-tokens" className="block text-xs font-500 text-slate-700 mb-1.5">Max Tokens</label>
+                    <input id="systemsettings-max-tokens"
                       type="number"
                       value={maxTokens}
                       onChange={e => setMaxTokens(Number(e.target.value))}
-                      className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40"
                     />
                   </div>
                   <div className="col-span-2">
-                    <label className="block text-xs font-500 text-slate-700 mb-2">
-                      Temperature: <span className="font-mono text-indigo-600">{temp}</span>
+                    <label htmlFor="systemsettings-temperature" className="block text-xs font-500 text-slate-700 mb-2">
+                      Temperature: <span className="font-mono text-primary-600">{temp}</span>
                     </label>
-                    <input
+                    <input id="systemsettings-temperature"
                       type="range"
                       min={0}
                       max={1}
                       step={0.05}
                       value={temp}
                       onChange={e => setTemp(Number(e.target.value))}
-                      className="w-full accent-indigo-600"
+                      className="w-full accent-primary-600"
                     />
-                    <div className="flex justify-between text-[10px] text-slate-400 mt-1">
+                    <div className="flex justify-between text-xs text-slate-500 mt-1">
                       <span>0 — Deterministic (SQL generation)</span>
                       <span>1 — Creative (knowledge answers)</span>
                     </div>
@@ -218,20 +218,20 @@ export default function SystemSettings() {
                       <div className="flex-1">
                         <p className="text-xs font-500 text-slate-900">{limit.label}</p>
                       </div>
-                      <input
+                      <input aria-label={limit.label}
                         defaultValue={limit.value}
-                        className="w-28 text-right px-3 py-1.5 text-sm font-mono border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-28 text-right px-3 py-1.5 text-sm font-mono border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40"
                       />
-                      <span className="text-xs text-slate-400 w-16">{limit.unit}</span>
+                      <span className="text-xs text-slate-500 w-16">{limit.unit}</span>
                     </div>
                   ))}
                 </div>
                 <div className="flex items-center justify-between p-4 bg-amber-50 border border-amber-200 rounded-xl">
                   <div>
                     <p className="text-xs font-500 text-amber-900">Alert threshold</p>
-                    <p className="text-[11px] text-amber-700 mt-0.5">Send notification when usage exceeds 80% of monthly limit</p>
+                    <p className="text-xs text-amber-700 mt-0.5">Send notification when usage exceeds 80% of monthly limit</p>
                   </div>
-                  <button className="relative w-11 h-6 bg-amber-500 rounded-full">
+                  <button aria-label="Alert threshold" role="switch" aria-checked={true} className="relative w-11 h-6 bg-amber-500 rounded-full">
                     <div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full shadow" />
                   </button>
                 </div>
@@ -252,9 +252,9 @@ export default function SystemSettings() {
                     <div key={item.label} className="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
                       <div>
                         <p className="text-xs font-500 text-slate-900">{item.label}</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">{item.desc}</p>
                       </div>
-                      <button className={`relative w-11 h-6 rounded-full transition-colors ${item.enabled ? 'bg-indigo-600' : 'bg-slate-200'}`}>
+                      <button aria-label={item.label} role="switch" aria-checked={item.enabled} className={`relative w-11 h-6 rounded-full transition-colors ${item.enabled ? 'bg-primary-600' : 'bg-slate-200'}`}>
                         <div className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow transition-transform ${item.enabled ? 'right-1' : 'left-1'}`} />
                       </button>
                     </div>
@@ -265,16 +265,16 @@ export default function SystemSettings() {
 
             {!['general', 'llm', 'ai-limits', 'security'].includes(activeSection) && (
               <div className="flex flex-col items-center justify-center py-12 text-center">
-                <Settings size={32} className="text-slate-300 mb-3" />
-                <p className="text-sm text-slate-400">Configuration for <strong className="capitalize">{activeSection.replace('-', ' ')}</strong></p>
-                <p className="text-xs text-slate-300 mt-1">Settings available in production deployment</p>
+                <Settings size={32} className="text-slate-400 mb-3" />
+                <p className="text-sm text-slate-500">Configuration for <strong className="capitalize">{activeSection.replace('-', ' ')}</strong></p>
+                <p className="text-xs text-slate-400 mt-1">Settings available in production deployment</p>
               </div>
             )}
 
             <div className="pt-4 border-t border-slate-100 flex justify-end">
               <button
                 onClick={handleSave}
-                className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-600 rounded-lg transition-colors"
+                className="flex items-center gap-2 px-5 py-2.5 bg-primary-600 hover:bg-primary-700 text-white text-xs font-600 rounded-lg transition-colors"
               >
                 {saved ? <><CheckCircle size={13} />Saved!</> : <><Save size={13} />Save Changes</>}
               </button>

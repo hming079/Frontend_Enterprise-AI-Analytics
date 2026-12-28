@@ -72,7 +72,7 @@ const processSteps: { id: Exclude<ProcessStep, 'idle' | 'done' | 'error'>; label
   { id: 'visualizing', label: 'Building report template', detail: 'Mapping suggested_chart_type and columns' },
 ];
 
-const COLORS = ['#4338CA', '#5B50D6', '#7C3AED', '#8B5CF6', '#A78BFA', '#C4B5FD'];
+const COLORS = ['#1E40AF', '#D97706', '#0284C7', '#059669', '#64748B', '#BE185D'];
 
 function toNumber(val: unknown): number | null {
   if (typeof val === 'number' && Number.isFinite(val)) return val;
@@ -113,7 +113,7 @@ function StatusBadge({ status }: { status: HistoryItem['status'] }) {
     failed: { label: 'Failed', cls: 'bg-red-100 text-red-700' },
   }[status];
   return (
-    <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-500 ${cfg.cls}`}>
+    <span className={`inline-block px-1.5 py-0.5 rounded text-xs font-500 ${cfg.cls}`}>
       {cfg.label}
     </span>
   );
@@ -125,7 +125,7 @@ function ChartTooltip({ active, payload, label }: any) {
     <div className="bg-white border border-slate-200 rounded-lg shadow px-3 py-2 text-xs">
       <p className="font-500 text-slate-700 mb-1">{String(label ?? '')}</p>
       {payload.map((entry: any, idx: number) => (
-        <p key={idx} className="text-indigo-600">
+        <p key={idx} className="text-primary-600">
           {entry.name}: {typeof entry.value === 'number' ? entry.value.toLocaleString() : String(entry.value)}
         </p>
       ))}
@@ -151,7 +151,7 @@ function ErrorBanner({ error, onRetry }: { error: QueryApiError; onRetry?: () =>
         <XCircle size={15} className="text-red-600 flex-shrink-0" />
         <span className="font-600">{badge}</span>
         {error.code && (
-          <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-mono text-[10px]">
+          <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-mono text-xs">
             {error.code}
           </span>
         )}
@@ -202,28 +202,29 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
 
   return (
     <div
-      className="flex-shrink-0 border-r border-slate-200 bg-white flex flex-col overflow-hidden transition-all duration-200 ease-in-out"
+      inert={!open}
+      className="flex-shrink-0 border-r border-slate-200 bg-white flex flex-col overflow-hidden transition-all duration-200 ease-in-out max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:z-20 max-lg:shadow-xl"
       style={{ width: open ? 280 : 0 }}
     >
       <div className="w-[280px] flex flex-col h-full">
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 flex-shrink-0">
           <div>
             <p className="text-xs font-600 text-slate-900">Session History</p>
-            <p className="text-[10px] text-slate-400">Queries run in this session</p>
+            <p className="text-xs text-slate-500">Queries run in this session</p>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600">
+          <button aria-label="Close" onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-600">
             <X size={14} />
           </button>
         </div>
 
         <div className="px-3 py-2.5 border-b border-slate-100 flex-shrink-0">
           <div className="relative">
-            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
+            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
+            <input aria-label="Search history"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search history..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 placeholder-slate-400"
+              className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40 placeholder-slate-500"
             />
           </div>
         </div>
@@ -235,11 +236,11 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
                 <div key={item.id} className="relative group">
                   <button
                     onClick={() => onSelectItem(item)}
-                    className={`w-full flex flex-col items-start gap-1 px-3 py-2.5 rounded-lg text-left transition-colors ${activeId === item.id ? 'bg-indigo-50' : 'hover:bg-slate-50'
+                    className={`w-full flex flex-col items-start gap-1 px-3 py-2.5 rounded-lg text-left transition-colors ${activeId === item.id ? 'bg-primary-50' : 'hover:bg-slate-50'
                       }`}
                   >
                     <div className="flex items-start justify-between w-full gap-2">
-                      <p className={`text-xs leading-snug line-clamp-2 flex-1 ${activeId === item.id ? 'text-indigo-700 font-500' : 'text-slate-700'
+                      <p className={`text-xs leading-snug line-clamp-2 flex-1 ${activeId === item.id ? 'text-primary-700 font-500' : 'text-slate-700'
                         }`}>
                         {item.question}
                       </p>
@@ -248,14 +249,14 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
                       )}
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] text-slate-400">{item.time}</span>
+                      <span className="text-xs text-slate-500">{item.time}</span>
                       <StatusBadge status={item.status} />
                     </div>
                   </button>
 
-                  <button
+                  <button aria-label="More actions"
                     onClick={e => { e.stopPropagation(); setMenuOpenId(menuOpenId === item.id ? null : item.id); }}
-                    className="absolute right-2 top-2.5 p-0.5 rounded opacity-0 group-hover:opacity-100 hover:bg-slate-200 text-slate-400 hover:text-slate-600 transition-opacity"
+                    className="absolute right-2 top-2.5 p-0.5 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-600 transition-opacity"
                   >
                     <MoreHorizontal size={13} />
                   </button>
@@ -284,8 +285,8 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center py-10 text-center px-4">
-              <Clock size={24} className="text-slate-300 mb-2" />
-              <p className="text-xs text-slate-400">
+              <Clock size={24} className="text-slate-400 mb-2" />
+              <p className="text-xs text-slate-500">
                 {search ? 'No matching queries.' : 'No queries in this session yet.'}
               </p>
             </div>
@@ -313,14 +314,14 @@ function ProcessingTimeline({
     <div className="bg-white rounded-xl border border-slate-200 p-5">
       <div className="flex items-center gap-2 mb-4">
         {step !== 'error' ? (
-          <div className="w-4 h-4 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin flex-shrink-0" />
+          <div className="w-4 h-4 border-2 border-primary-500 border-t-transparent rounded-full animate-spin flex-shrink-0" />
         ) : (
           <XCircle size={16} className="text-red-600 flex-shrink-0" />
         )}
         <span className="text-sm font-500 text-slate-900">
           {step === 'error' ? 'Query failed' : 'Processing query...'}
         </span>
-        <span className="ml-auto text-xs text-slate-400 truncate max-w-xs hidden md:block">"{question}"</span>
+        <span className="ml-auto text-xs text-slate-500 truncate max-w-xs hidden md:block">"{question}"</span>
       </div>
 
       {error && <div className="mb-3"><ErrorBanner error={error} /></div>}
@@ -335,10 +336,10 @@ function ProcessingTimeline({
           return (
             <div key={s.id} className="flex items-start gap-3">
               <div className="flex flex-col items-center flex-shrink-0">
-                <div className={`w-5 h-5 rounded-full flex items-center justify-center ${st === 'done' ? 'bg-emerald-100' : st === 'active' ? 'bg-indigo-100' : 'bg-slate-100'
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center ${st === 'done' ? 'bg-emerald-100' : st === 'active' ? 'bg-primary-100' : 'bg-slate-100'
                   }`}>
-                  {st === 'done' && <CheckCircle size={11} className="text-emerald-600" />}
-                  {st === 'active' && <div className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse" />}
+                  {st === 'done' && <CheckCircle size={11} className="text-emerald-700" />}
+                  {st === 'active' && <div className="w-2 h-2 rounded-full bg-primary-600 animate-pulse" />}
                   {st === 'pending' && <div className="w-1.5 h-1.5 rounded-full bg-slate-300" />}
                 </div>
                 {idx < processSteps.length - 1 && (
@@ -346,9 +347,9 @@ function ProcessingTimeline({
                 )}
               </div>
               <div className="pb-0.5 min-w-0">
-                <p className={`text-xs font-500 ${st === 'done' ? 'text-emerald-700' : st === 'active' ? 'text-indigo-700' : 'text-slate-400'
+                <p className={`text-xs font-500 ${st === 'done' ? 'text-emerald-700' : st === 'active' ? 'text-primary-700' : 'text-slate-500'
                   }`}>{s.label}</p>
-                {st !== 'pending' && <p className="text-[10px] text-slate-400 truncate">{s.detail}</p>}
+                {st !== 'pending' && <p className="text-xs text-slate-500 truncate">{s.detail}</p>}
               </div>
             </div>
           );
@@ -365,7 +366,7 @@ function DynamicChart({ session, choice }: { session: Session; choice: ChartChoi
 
   if (!rows.length || !columns.length) {
     return (
-      <div className="py-10 text-center text-xs text-slate-400">
+      <div className="py-10 text-center text-xs text-slate-500">
         No data to chart.
       </div>
     );
@@ -378,8 +379,8 @@ function DynamicChart({ session, choice }: { session: Session; choice: ChartChoi
     const val = rows[0]?.[col];
     return (
       <div className="py-8 px-6 bg-slate-50 rounded-xl border border-slate-100 text-center">
-        <p className="text-xs uppercase tracking-wider text-slate-400 mb-2">{col}</p>
-        <p className="text-3xl font-600 text-indigo-700">
+        <p className="text-xs uppercase tracking-wider text-slate-500 mb-2">{col}</p>
+        <p className="text-3xl font-600 text-primary-700">
           {typeof val === 'number' ? val.toLocaleString() : String(val ?? '')}
         </p>
       </div>
@@ -424,9 +425,9 @@ function DynamicChart({ session, choice }: { session: Session; choice: ChartChoi
     return (
       <ResponsiveContainer width="100%" height={240}>
         <LineChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 32 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-          <XAxis dataKey="__label" tick={{ fontSize: 10, fill: '#64748B' }} angle={-20} textAnchor="end" interval={0} />
-          <YAxis tick={{ fontSize: 10, fill: '#94A3B8' }} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+          <XAxis dataKey="__label" tick={{ fontSize: 12, fill: '#475569' }} angle={-20} textAnchor="end" interval={0} />
+          <YAxis tick={{ fontSize: 12, fill: '#475569' }} />
           <Tooltip content={<ChartTooltip />} />
           {yAxes.map((y, idx) => (
             <Line
@@ -468,9 +469,9 @@ function DynamicChart({ session, choice }: { session: Session; choice: ChartChoi
   return (
     <ResponsiveContainer width="100%" height={240}>
       <BarChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 32 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-        <XAxis dataKey="__label" tick={{ fontSize: 10, fill: '#64748B' }} angle={-20} textAnchor="end" interval={0} />
-        <YAxis tick={{ fontSize: 10, fill: '#94A3B8' }} />
+        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+        <XAxis dataKey="__label" tick={{ fontSize: 12, fill: '#475569' }} angle={-20} textAnchor="end" interval={0} />
+        <YAxis tick={{ fontSize: 12, fill: '#475569' }} />
         <Tooltip content={<ChartTooltip />} />
         {yAxes.map((y, idx) => (
           <Bar key={y} dataKey={y} name={y} fill={COLORS[idx % COLORS.length]} radius={[4, 4, 0, 0]}>
@@ -547,31 +548,31 @@ function QueryResult({
     <div className="space-y-3 animate-fade-in">
       {session.reviewReason === 'Access denied' && (
         <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
-          <AlertTriangle size={14} className="text-amber-600 flex-shrink-0" />
+          <AlertTriangle size={14} className="text-amber-700 flex-shrink-0" />
           <span>Results are filtered by the current account's access scope (RBAC).</span>
         </div>
       )}
 
       {session.correctionHistoryCount > 0 && (
         <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs">
-          <RotateCcw size={13} className="text-amber-600 flex-shrink-0" />
+          <RotateCcw size={13} className="text-amber-700 flex-shrink-0" />
           <span className="font-600 text-amber-700">SQL Self-Correction</span>
-          <span className="text-amber-600">Self-corrections before execution: {session.correctionHistoryCount}.</span>
+          <span className="text-amber-700">Self-corrections before execution: {session.correctionHistoryCount}.</span>
         </div>
       )}
 
       <div className="bg-white border border-slate-200 rounded-xl p-4">
         <div className="flex items-start gap-3">
-          <div className="w-7 h-7 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center flex-shrink-0">
+          <div className="w-7 h-7 rounded-full bg-primary-600 flex items-center justify-center flex-shrink-0">
             <Sparkles size={13} className="text-white" />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1 flex-wrap">
               <span className="text-xs font-600 text-slate-900">Query Result</span>
-              <span className="text-[10px] px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-500">
+              <span className="text-xs px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-500">
                 {session.status}
               </span>
-              <span className="text-[10px] text-slate-400">
+              <span className="text-xs text-slate-500">
                 {session.rowCount} rows{elapsedMs !== null ? ` · ${(elapsedMs / 1000).toFixed(2)}s` : ''}
                 {session.selectedModel ? ` · ${session.selectedModel}` : ''}
               </span>
@@ -598,7 +599,7 @@ function QueryResult({
               <button
                 key={t.id}
                 onClick={() => setTab(t.id)}
-                className={`flex items-center gap-1.5 px-4 py-3 text-xs font-500 border-b-2 transition-colors ${tab === t.id ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-700'
+                className={`flex items-center gap-1.5 px-4 py-3 text-xs font-500 border-b-2 transition-colors ${tab === t.id ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-500 hover:text-slate-700'
                   }`}
               >
                 <Icon size={13} />
@@ -607,10 +608,10 @@ function QueryResult({
             );
           })}
           <div className="ml-auto py-2">
-            <select
+            <select aria-label="Chart type"
               value={chartChoice}
               onChange={e => setChartChoice(e.target.value as ChartChoice)}
-              className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white text-slate-600 focus:outline-none focus:ring-2 focus:ring-primary-500/40"
             >
               <option value="auto">Auto ({session.suggestedChartType})</option>
               <option value="bar">Bar Chart</option>
@@ -632,7 +633,7 @@ function QueryResult({
                   <thead>
                     <tr className="bg-slate-50">
                       {tableColumns.map(col => (
-                        <th key={col} className="px-4 py-2.5 text-left text-[10px] font-600 text-slate-500 uppercase tracking-wide">
+                        <th key={col} className="px-4 py-2.5 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">
                           {col}
                         </th>
                       ))}
@@ -655,7 +656,7 @@ function QueryResult({
                 </table>
               </div>
             ) : (
-              <div className="py-10 text-center text-xs text-slate-400">
+              <div className="py-10 text-center text-xs text-slate-500">
                 The query returned 0 rows.
               </div>
             )
@@ -664,8 +665,8 @@ function QueryResult({
           {tab === 'sql' && (
             <div className="relative bg-slate-900 rounded-xl overflow-hidden">
               <div className="flex items-center justify-between px-4 py-2.5 bg-slate-800 border-b border-slate-700">
-                <span className="text-[11px] font-mono text-slate-300">Generated SQL</span>
-                <button onClick={copySql} className="text-[10px] text-slate-400 hover:text-white flex items-center gap-1">
+                <span className="text-xs font-mono text-slate-400">Generated SQL</span>
+                <button onClick={copySql} className="text-xs text-slate-500 hover:text-white flex items-center gap-1">
                   <Copy size={10} />{copied ? 'Copied!' : 'Copy'}
                 </button>
               </div>
@@ -684,10 +685,10 @@ function QueryResult({
             <Play size={12} />Re-run
           </button>
           <div className="flex items-center gap-1 ml-1">
-            <button className="p-1.5 rounded-lg border border-slate-200 hover:bg-green-50 text-slate-400 hover:text-green-600">
+            <button aria-label="Helpful" className="p-1.5 rounded-lg border border-slate-200 hover:bg-green-50 text-slate-500 hover:text-green-700">
               <ThumbsUp size={12} />
             </button>
-            <button className="p-1.5 rounded-lg border border-slate-200 hover:bg-red-50 text-slate-400 hover:text-red-500">
+            <button aria-label="Not helpful" className="p-1.5 rounded-lg border border-slate-200 hover:bg-red-50 text-slate-500 hover:text-red-600">
               <ThumbsDown size={12} />
             </button>
           </div>
@@ -705,7 +706,7 @@ function QueryResult({
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-500 transition-colors ${session.pinned
                     ? 'bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100'
-                    : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                    : 'bg-primary-600 hover:bg-primary-700 text-white'
                   }`}
               >
                 <Pin size={12} />
@@ -718,7 +719,7 @@ function QueryResult({
                     <button
                       key={db}
                       onClick={() => { onTogglePin(db); setPinMenuOpen(false); }}
-                      className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-indigo-600"
+                      className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-primary-600"
                     >
                       {db}
                     </button>
@@ -738,23 +739,23 @@ function QueryResult({
 function WelcomeState({ onSuggestion }: { onSuggestion: (s: string) => void }) {
   return (
     <div className="flex flex-col items-center justify-center h-full text-center py-10 px-6 max-w-lg mx-auto">
-      <div className="w-12 h-12 rounded-2xl bg-indigo-50 flex items-center justify-center mb-4">
-        <Brain size={24} className="text-indigo-600" />
+      <div className="w-12 h-12 rounded-2xl bg-primary-50 flex items-center justify-center mb-4">
+        <Brain size={24} className="text-primary-600" />
       </div>
       <h3 className="text-base font-600 text-slate-900 mb-1">AI Data Analyst</h3>
       <p className="text-sm text-slate-500 mb-6 leading-relaxed">
         Ask a question about your retail data. The system calls <code className="text-xs">POST /api/query</code> directly, generates SQL and builds charts from the actual results.
       </p>
       <div className="w-full grid grid-cols-1 gap-2 text-left">
-        <p className="text-[10px] font-600 text-slate-400 uppercase tracking-widest mb-1">Suggested questions</p>
+        <p className="text-xs font-600 text-slate-500 uppercase tracking-widest mb-1">Suggested questions</p>
         {suggestions.map(s => (
           <button
             key={s}
             onClick={() => onSuggestion(s)}
-            className="flex items-center gap-2 px-4 py-3 bg-white border border-slate-200 rounded-xl hover:border-indigo-300 hover:bg-indigo-50/50 text-left transition-all group"
+            className="flex items-center gap-2 px-4 py-3 bg-white border border-slate-200 rounded-xl hover:border-primary-300 hover:bg-primary-50/50 text-left transition-all group"
           >
-            <ChevronRight size={13} className="text-slate-400 group-hover:text-indigo-500 flex-shrink-0" />
-            <span className="text-sm text-slate-700 group-hover:text-indigo-700">{s}</span>
+            <ChevronRight size={13} className="text-slate-500 group-hover:text-primary-500 flex-shrink-0" />
+            <span className="text-sm text-slate-700 group-hover:text-primary-700">{s}</span>
           </button>
         ))}
       </div>
@@ -765,7 +766,7 @@ function WelcomeState({ onSuggestion }: { onSuggestion: (s: string) => void }) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function AIQueryPage() {
-  const [historyOpen, setHistoryOpen] = useState(true);
+  const [historyOpen, setHistoryOpen] = useState(() => window.innerWidth >= 1024);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -873,7 +874,7 @@ export default function AIQueryPage() {
   };
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className="relative flex h-full min-h-0">
       <HistoryDrawer
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
@@ -884,13 +885,13 @@ export default function AIQueryPage() {
       />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <div className="flex items-center gap-3 px-5 py-2.5 border-b border-slate-100 bg-white flex-shrink-0">
-          <div className="relative flex items-center gap-1.5 text-xs text-emerald-600">
+        <div className="flex flex-wrap items-center gap-3 px-5 py-2.5 border-b border-slate-100 bg-white flex-shrink-0">
+          <div className="relative flex items-center gap-1.5 text-xs text-emerald-700">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <select
+            <select aria-label="Database"
               value={selectedDb}
               onChange={e => setSelectedDb(e.target.value)}
-              className="font-500 bg-transparent outline-none cursor-pointer appearance-none pr-5 py-0.5 text-emerald-600 hover:text-emerald-700"
+              className="font-500 bg-transparent outline-none cursor-pointer appearance-none pr-5 py-0.5 text-emerald-700 hover:text-emerald-700"
             >
               {availableDatabases.map(db => (
                 <option key={db.id} value={db.id} className="text-slate-700">
@@ -898,13 +899,14 @@ export default function AIQueryPage() {
                 </option>
               ))}
             </select>
-            <ChevronDown size={12} className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600" />
+            <ChevronDown size={12} className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-700" />
           </div>
 
           <div className="ml-auto flex items-center gap-2">
             <button
+              aria-expanded={historyOpen}
               onClick={() => setHistoryOpen(o => !o)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-500 rounded-lg border transition-colors ${historyOpen ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-500 rounded-lg border transition-colors ${historyOpen ? 'bg-primary-50 border-primary-200 text-primary-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
             >
               <Clock size={13} />
@@ -912,7 +914,7 @@ export default function AIQueryPage() {
             </button>
             <button
               onClick={handleNewQuery}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-600 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-600 rounded-lg bg-primary-600 hover:bg-primary-700 text-white transition-colors"
             >
               <Plus size={13} />
               New Query
@@ -930,7 +932,7 @@ export default function AIQueryPage() {
               <div className="space-y-4 animate-fade-in">
                 {lastQuestion && (
                   <div className="flex justify-end">
-                    <div className="bg-indigo-600 text-white text-sm px-4 py-3 rounded-2xl rounded-tr-sm max-w-md leading-relaxed">
+                    <div className="bg-primary-600 text-white text-sm px-4 py-3 rounded-2xl rounded-tr-sm max-w-md leading-relaxed">
                       {lastQuestion}
                     </div>
                   </div>
@@ -945,7 +947,7 @@ export default function AIQueryPage() {
             {session && (
               <div className="space-y-4 animate-fade-in">
                 <div className="flex justify-end">
-                  <div className="bg-indigo-600 text-white text-sm px-4 py-3 rounded-2xl rounded-tr-sm max-w-md leading-relaxed">
+                  <div className="bg-primary-600 text-white text-sm px-4 py-3 rounded-2xl rounded-tr-sm max-w-md leading-relaxed">
                     {session.question}
                   </div>
                 </div>
@@ -964,7 +966,7 @@ export default function AIQueryPage() {
         <div className="border-t border-slate-200 bg-white px-5 py-4 flex-shrink-0">
           <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
             <div className="relative">
-              <textarea
+              <textarea aria-label="Your question"
                 ref={textareaRef}
                 value={input}
                 onChange={e => setInput(e.target.value)}
@@ -977,12 +979,12 @@ export default function AIQueryPage() {
                 placeholder="What data would you like to analyze? Example: Revenue by store this month..."
                 rows={2}
                 disabled={isLoading}
-                className="w-full px-4 py-3 pr-28 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 resize-none placeholder-slate-400 disabled:opacity-50 leading-relaxed"
+                className="w-full px-4 py-3 pr-28 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40 focus:border-primary-400 resize-none placeholder-slate-500 disabled:opacity-50 leading-relaxed"
               />
               <button
                 type="submit"
                 disabled={!input.trim() || isLoading}
-                className="absolute right-2.5 bottom-2.5 flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-600 rounded-lg transition-colors"
+                className="absolute right-2.5 bottom-2.5 flex items-center gap-1.5 px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-40 text-white text-xs font-600 rounded-lg transition-colors"
               >
                 {isLoading ? (
                   <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -991,7 +993,7 @@ export default function AIQueryPage() {
                 )}
               </button>
             </div>
-            <p className="text-[10px] text-slate-400 mt-2">
+            <p className="text-xs text-slate-500 mt-2">
               Press Enter to send · Shift+Enter for a new line · SQL is validated and checked against RBAC before execution
             </p>
           </form>
