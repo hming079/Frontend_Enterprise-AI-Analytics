@@ -3,52 +3,16 @@ import {
   BookOpen, Send, FileText, X, ExternalLink, CheckCircle, Sparkles, User,
   Clock, Search, Plus, MoreHorizontal, MessageSquare, ThumbsUp, ThumbsDown, AlertCircle
 } from 'lucide-react';
-import { ragApi, ragConversationsApi } from '../lib/api';
+import {
+  askQuestion, deleteConversation, getConversation, listConversations, listDocuments, listKnowledgeBases,
+  openDocument, sendFeedback, type AnswerDetails, type Citation, type Conversation, type Feedback, type RagMode,
+} from '../lib/rag';
 
-// ─── Config & Auth Helper ─────────────────────────────────────────────────────
-
-interface ApiCitation {
-  citation_id: number;
-  document_name: string;
-  page_number: number;
-  chunk_id: string;
-  matched_text: string;
-}
-
-interface RagQueryResponse {
-  question: string;
-  answer: string;
-  rag_mode: string;
-  graph_nodes_traversed: number;
-  citations: ApiCitation[];
-  max_similarity: number;
-  is_fallback: boolean;
-  provider: string;
-  model: string;
-  latency_ms: number;
-  tokens: { prompt: number; completion: number; total: number };
-  history_id: number | null;
-  conversation_id?: string | null;
-}
-
-interface KnowledgeBaseItem {
-  kb_name?: string;
-  name?: string;
-  description?: string;
-}
-
-interface DocumentItem {
-  document_id?: number | string;
-  id?: number | string;
-  file_name?: string;
-  name?: string;
-  kb_name?: string;
-  chunk_count?: number;
-  status?: string;
-}
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 interface Source {
   id: string;
+  documentId: number | null;
   title: string;
   file: string;
   page: number;
@@ -64,7 +28,7 @@ interface Message {
   loading?: boolean;
   error?: boolean;
   historyId?: number | null;
-  feedback?: 'HELPFUL' | 'UNHELPFUL' | null;
+  feedback?: Feedback | null;
   meta?: {
     ragMode: string;
     graphNodes: number;
@@ -74,18 +38,11 @@ interface Message {
   };
 }
 
-interface ConvHistory {
-  id: string;
-  question: string;
-  time: string;
-  citations: number;
-  category?: string;
-}
-
-function mapCitationsToSources(citations: ApiCitation[] = [], maxSimilarity?: number): Source[] {
+function mapCitationsToSources(citations: Citation[] = [], maxSimilarity?: number): Source[] {
   return citations.map((c, idx) => ({
     id: c.chunk_id || `cite-${c.citation_id}-${idx}`,
-    title: `${c.document_name} (Trang ${c.page_number})`,
+    documentId: c.document_id ?? null,
+    title: `${c.document_name} (Page ${c.page_number})`,
     file: c.document_name,
     page: c.page_number,
     excerpt: c.matched_text,
@@ -93,26 +50,41 @@ function mapCitationsToSources(citations: ApiCitation[] = [], maxSimilarity?: nu
   }));
 }
 
-function formatTimeLabel(iso?: string): string {
-  if (!iso) return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/** Details shown with an answer; the same data comes from a new answer and from a saved one. */
+function answerFields(details: Partial<AnswerDetails>): Pick<Message, 'sources' | 'meta'> {
+  return {
+    sources: mapCitationsToSources(details.citations, details.max_similarity),
+    meta: {
+      ragMode: details.rag_mode ?? '',
+      graphNodes: details.graph_nodes_traversed ?? 0,
+      latencyMs: details.latency_ms ?? 0,
+      model: details.model ?? '',
+      isFallback: details.is_fallback ?? false,
+    },
+  };
+}
+
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : 'Unknown error';
 }
 
 const suggestions = [
-  'Quy trình xử lý hàng hóa hết hạn như thế nào?',
-  'Chính sách đổi trả hàng của khách hàng?',
-  'Quy trình duyệt nghỉ phép năm 2026?',
-  'Chính sách thưởng doanh số cho nhân viên bán hàng?',
-  'Thủ tục báo cáo sự cố cửa hàng?',
+  'What is the process for handling expired goods?',
+  'What is the customer return and exchange policy?',
+  'What is the leave approval process for 2026?',
+  'What is the sales bonus policy for sales staff?',
+  'What is the procedure for reporting a store incident?',
 ];
 
 const INITIAL_MESSAGES: Message[] = [
   {
     id: '0',
     role: 'assistant',
-    content: 'Xin chào! Tôi là Knowledge Assistant. Tôi có thể giúp bạn tra cứu thông tin từ các tài liệu nội bộ như SOP, chính sách vận hành, hướng dẫn nghiệp vụ. Hãy đặt câu hỏi.',
+    content: 'Hello! I am the Knowledge Assistant. I can help you find information in internal documents such as SOPs, operating policies and work guidelines. Ask me a question.',
   },
 ];
 
@@ -124,17 +96,18 @@ interface KnowledgeHistoryDrawerProps {
   onSelectConv: (id: string) => void;
   onDeleteConv: (id: string) => void;
   activeId: string | null;
-  items: ConvHistory[];
+  items: Conversation[];
+  error: string | null;
 }
 
 function KnowledgeHistoryDrawer({
-  open, onClose, onSelectConv, onDeleteConv, activeId, items,
+  open, onClose, onSelectConv, onDeleteConv, activeId, items, error,
 }: KnowledgeHistoryDrawerProps) {
   const [search, setSearch] = useState('');
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
-  const filtered = items.filter(i => i.question.toLowerCase().includes(search.toLowerCase()));
+  const filtered = items.filter(i => i.title.toLowerCase().includes(search.toLowerCase()));
 
   useEffect(() => {
     if (!menuOpenId) return;
@@ -151,64 +124,64 @@ function KnowledgeHistoryDrawer({
 
   return (
     <div
-      className="flex-shrink-0 border-r border-slate-200 bg-white flex flex-col overflow-hidden transition-all duration-200 ease-in-out"
+      inert={!open}
+      className="flex-shrink-0 border-r border-slate-200 bg-white flex flex-col overflow-hidden transition-all duration-200 ease-in-out max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:z-20 max-lg:shadow-xl"
       style={{ width: open ? 280 : 0 }}
     >
       <div className="w-[280px] flex flex-col h-full">
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 flex-shrink-0">
           <div>
             <p className="text-xs font-semibold text-slate-900">Chat History</p>
-            <p className="text-[10px] text-slate-400">Đồng bộ PostgreSQL (RAG)</p>
+            <p className="text-xs text-slate-500">Your saved conversations</p>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600">
+          <button aria-label="Close" onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-600">
             <X size={14} />
           </button>
         </div>
 
         <div className="px-3 py-2.5 border-b border-slate-100 flex-shrink-0">
           <div className="relative">
-            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
+            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
+            <input aria-label="Search history"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Tìm trong lịch sử..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-violet-500/20 placeholder-slate-400"
+              placeholder="Search history..."
+              className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40 placeholder-slate-500"
             />
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto py-2">
+          {error && <p className="mx-3 mb-2 text-xs text-red-600">{error}</p>}
           {filtered.length > 0 ? (
             <div className="space-y-0.5 px-1">
               {filtered.map(item => (
                 <div key={item.id} className="relative group">
                   <button
                     onClick={() => onSelectConv(item.id)}
-                    className={`w-full flex flex-col items-start gap-1 px-3 py-2.5 rounded-lg text-left transition-colors ${activeId === item.id ? 'bg-violet-50' : 'hover:bg-slate-50'
+                    className={`w-full flex flex-col items-start gap-1 px-3 py-2.5 rounded-lg text-left transition-colors ${activeId === item.id ? 'bg-primary-50' : 'hover:bg-slate-50'
                       }`}
                   >
-                    <p className={`text-xs leading-snug line-clamp-2 ${activeId === item.id ? 'text-violet-700 font-medium' : 'text-slate-700'
+                    <p className={`text-xs leading-snug line-clamp-2 ${activeId === item.id ? 'text-primary-700 font-medium' : 'text-slate-700'
                       }`}>
-                      {item.question}
+                      {item.title}
                     </p>
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] text-slate-400">{item.time}</span>
-                      {item.citations > 0 && (
-                        <span className="text-[10px] px-1.5 py-0.5 bg-violet-100 text-violet-700 rounded font-medium">
-                          {item.citations} source{item.citations > 1 ? 's' : ''}
-                        </span>
-                      )}
-                      {item.category && (
-                        <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded font-medium">
-                          {item.category}
+                      <span className="text-xs text-slate-500">{formatTime(item.updated_at)}</span>
+                      <span className="text-xs px-1.5 py-0.5 bg-primary-100 text-primary-700 rounded font-medium">
+                        {item.turn_count} question{item.turn_count === 1 ? '' : 's'}
+                      </span>
+                      {item.kb_name && (
+                        <span className="text-xs px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded font-medium">
+                          {item.kb_name}
                         </span>
                       )}
                     </div>
                   </button>
 
-                  <button
+                  <button aria-label="More actions"
                     onClick={e => { e.stopPropagation(); setMenuOpenId(menuOpenId === item.id ? null : item.id); }}
-                    className="absolute right-2 top-2.5 p-0.5 rounded opacity-0 group-hover:opacity-100 hover:bg-slate-200 text-slate-400 hover:text-slate-600 transition-opacity"
+                    className="absolute right-2 top-2.5 p-0.5 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-600 transition-opacity"
                   >
                     <MoreHorizontal size={13} />
                   </button>
@@ -239,13 +212,13 @@ function KnowledgeHistoryDrawer({
                       <div className="flex gap-2">
                         <button
                           onClick={() => setDeleteTarget(null)}
-                          className="flex-1 py-1 text-[11px] border border-slate-200 rounded-lg bg-white text-slate-600"
+                          className="flex-1 py-1 text-xs border border-slate-200 rounded-lg bg-white text-slate-600"
                         >
                           Cancel
                         </button>
                         <button
                           onClick={() => { onDeleteConv(item.id); setDeleteTarget(null); }}
-                          className="flex-1 py-1 text-[11px] bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium"
+                          className="flex-1 py-1 text-xs bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium"
                         >
                           Delete
                         </button>
@@ -257,9 +230,9 @@ function KnowledgeHistoryDrawer({
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center py-10 text-center px-4">
-              <MessageSquare size={24} className="text-slate-300 mb-2" />
-              <p className="text-xs text-slate-400">
-                {search ? 'Không tìm thấy kết quả.' : 'Chưa có cuộc hội thoại nào.'}
+              <MessageSquare size={24} className="text-slate-400 mb-2" />
+              <p className="text-xs text-slate-500">
+                {search ? 'No results found.' : 'No conversations yet.'}
               </p>
             </div>
           )}
@@ -272,33 +245,29 @@ function KnowledgeHistoryDrawer({
 // ─── Source Preview Panel ─────────────────────────────────────────────────────
 
 function SourcePanel({ source, onClose }: { source: Source; onClose: () => void }) {
-  const [opening, setOpening] = useState(false);
-  const [openError, setOpenError] = useState<string | null>(null);
   const score = source.score ?? 0;
+  const [openError, setOpenError] = useState<string | null>(null);
 
-  const handleOpenDocument = async () => {
-    setOpening(true);
+  useEffect(() => setOpenError(null), [source.id]);
+
+  const handleOpen = async () => {
+    if (source.documentId === null) return;
     setOpenError(null);
     try {
-      const blob = await ragApi.source(source.id);
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      await openDocument(source.documentId, source.page);
     } catch (err) {
-      setOpenError(err instanceof Error ? err.message : 'Không thể mở tài liệu');
-    } finally {
-      setOpening(false);
+      setOpenError(errorText(err));
     }
   };
 
   return (
-    <div className="w-72 border-l border-slate-200 bg-white flex flex-col flex-shrink-0">
+    <div className="w-72 border-l border-slate-200 bg-white flex flex-col flex-shrink-0 max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-xl">
       <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
         <div className="flex items-center gap-2">
-          <FileText size={14} className="text-violet-600" />
+          <FileText size={14} className="text-primary-600" />
           <span className="text-xs font-semibold text-slate-900">Source Preview</span>
         </div>
-        <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400">
+        <button aria-label="Close" onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-500">
           <X size={14} />
         </button>
       </div>
@@ -308,8 +277,8 @@ function SourcePanel({ source, onClose }: { source: Source; onClose: () => void 
           <span className="flex items-center gap-1 truncate"><FileText size={11} />{source.file}</span>
           <span className="flex-shrink-0">Page {source.page}</span>
         </div>
-        <div className="bg-violet-50 border border-violet-200 rounded-xl p-4 mb-4">
-          <span className="text-[10px] font-semibold text-violet-600 uppercase tracking-wide block mb-2">
+        <div className="bg-primary-50 border border-primary-200 rounded-xl p-4 mb-4">
+          <span className="text-xs font-semibold text-primary-600 uppercase tracking-wide block mb-2">
             Relevant Excerpt
           </span>
           <p className="text-xs text-slate-700 leading-relaxed italic">"{source.excerpt}"</p>
@@ -319,22 +288,20 @@ function SourcePanel({ source, onClose }: { source: Source; onClose: () => void 
             <span className="text-slate-500">Max Similarity</span>
             <div className="flex items-center gap-2">
               <div className="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-violet-500 rounded-full" style={{ width: `${Math.min(100, score)}%` }} />
+                <div className="h-full bg-primary-500 rounded-full" style={{ width: `${Math.min(100, score)}%` }} />
               </div>
               <span className="font-medium text-slate-700">{score}%</span>
             </div>
           </div>
         )}
         <button
-          onClick={() => { void handleOpenDocument(); }}
-          disabled={opening}
-          className="w-full mt-4 flex items-center justify-center gap-1.5 py-2 px-4 border border-violet-200 rounded-lg text-xs font-medium text-violet-600 hover:bg-violet-50 disabled:opacity-50 transition-colors"
+          onClick={handleOpen}
+          disabled={source.documentId === null}
+          className="w-full mt-4 flex items-center justify-center gap-1.5 py-2 px-4 border border-primary-200 rounded-lg text-xs font-medium text-primary-600 hover:bg-primary-50 disabled:opacity-50 transition-colors"
         >
-          <ExternalLink size={12} />{opening ? 'Opening...' : 'Open Document'}
+          <ExternalLink size={12} />Open Document
         </button>
-        {openError && (
-          <p className="mt-2 text-[11px] text-red-600">Không mở được file: {openError}</p>
-        )}
+        {openError && <p className="mt-2 text-xs text-red-600">{openError}</p>}
       </div>
     </div>
   );
@@ -347,16 +314,16 @@ function MessageBubble({
 }: {
   msg: Message;
   onSourceClick: (s: Source) => void;
-  onFeedback: (msgId: string, historyId: number, rating: 'HELPFUL' | 'UNHELPFUL') => void;
+  onFeedback: (msgId: string, historyId: number, rating: Feedback) => void;
 }) {
   if (msg.role === 'user') {
     return (
       <div className="flex justify-end gap-2.5">
-        <div className="max-w-lg bg-indigo-600 text-white text-sm px-4 py-3 rounded-2xl rounded-tr-sm leading-relaxed">
+        <div className="max-w-lg bg-primary-600 text-white text-sm px-4 py-3 rounded-2xl rounded-tr-sm leading-relaxed">
           {msg.content}
         </div>
-        <div className="w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0 mt-0.5">
-          <User size={13} className="text-indigo-600" />
+        <div className="w-7 h-7 rounded-full bg-primary-100 flex items-center justify-center flex-shrink-0 mt-0.5">
+          <User size={13} className="text-primary-600" />
         </div>
       </div>
     );
@@ -365,7 +332,7 @@ function MessageBubble({
   if (msg.loading) {
     return (
       <div className="flex gap-2.5">
-        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center flex-shrink-0">
+        <div className="w-7 h-7 rounded-full bg-primary-600 flex items-center justify-center flex-shrink-0">
           <Sparkles size={12} className="text-white" />
         </div>
         <div className="bg-white border border-slate-200 rounded-xl rounded-tl-sm px-4 py-3">
@@ -374,12 +341,12 @@ function MessageBubble({
               {[0, 1, 2].map(i => (
                 <div
                   key={i}
-                  className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse"
+                  className="w-1.5 h-1.5 rounded-full bg-primary-400 animate-pulse"
                   style={{ animationDelay: `${i * 0.2}s` }}
                 />
               ))}
             </div>
-            <span className="text-xs text-slate-400">Đang truy vấn RAG & Knowledge Graph...</span>
+            <span className="text-xs text-slate-500">Querying RAG & Knowledge Graph...</span>
           </div>
         </div>
       </div>
@@ -400,7 +367,7 @@ function MessageBubble({
 
   return (
     <div className="flex gap-2.5">
-      <div className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${msg.error ? 'bg-red-100' : 'bg-gradient-to-br from-violet-500 to-indigo-600'
+      <div className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${msg.error ? 'bg-red-100' : 'bg-primary-600'
         }`}>
         {msg.error ? <AlertCircle size={14} className="text-red-600" /> : <Sparkles size={12} className="text-white" />}
       </div>
@@ -413,31 +380,31 @@ function MessageBubble({
             <div className="mt-4 pt-4 border-t border-slate-100">
               <div className="flex items-center gap-2 mb-2">
                 <CheckCircle size={12} className="text-emerald-500" />
-                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Sources Verified</span>
-                <span className="text-[10px] text-slate-400">— {msg.sources.length} documents</span>
+                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Sources Verified</span>
+                <span className="text-xs text-slate-500">— {msg.sources.length} documents</span>
               </div>
               <div className="space-y-1">
                 {msg.sources.map((src, i) => (
                   <button
                     key={src.id}
                     onClick={() => onSourceClick(src)}
-                    className="w-full flex items-start gap-2 p-2.5 rounded-lg border border-slate-100 hover:border-violet-200 hover:bg-violet-50 text-left transition-all group"
+                    className="w-full flex items-start gap-2 p-2.5 rounded-lg border border-slate-100 hover:border-primary-200 hover:bg-primary-50 text-left transition-all group"
                   >
-                    <div className="w-5 h-5 rounded bg-slate-100 group-hover:bg-violet-100 flex items-center justify-center flex-shrink-0">
-                      <span className="text-[10px] font-bold text-slate-500 group-hover:text-violet-600">{i + 1}</span>
+                    <div className="w-5 h-5 rounded bg-slate-100 group-hover:bg-primary-100 flex items-center justify-center flex-shrink-0">
+                      <span className="text-xs font-bold text-slate-500 group-hover:text-primary-600">{i + 1}</span>
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-medium text-slate-700 group-hover:text-violet-700 truncate">{src.file}</p>
-                      <p className="text-[10px] text-slate-400">Page {src.page}</p>
+                      <p className="text-xs font-medium text-slate-700 group-hover:text-primary-700 truncate">{src.file}</p>
+                      <p className="text-xs text-slate-500">Page {src.page}</p>
                     </div>
-                    <ExternalLink size={11} className="text-slate-300 group-hover:text-violet-400 flex-shrink-0 mt-0.5" />
+                    <ExternalLink size={11} className="text-slate-400 group-hover:text-primary-400 flex-shrink-0 mt-0.5" />
                   </button>
                 ))}
               </div>
             </div>
           )}
 
-          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-500">
             <div className="flex items-center gap-2 flex-wrap">
               {msg.meta && (
                 <>
@@ -450,16 +417,18 @@ function MessageBubble({
             </div>
             {typeof msg.historyId === 'number' && (
               <div className="flex items-center gap-1">
-                <button
+                <button aria-label="Helpful"
                   onClick={() => onFeedback(msg.id, msg.historyId!, 'HELPFUL')}
-                  className={`p-1 rounded hover:bg-slate-100 ${msg.feedback === 'HELPFUL' ? 'text-emerald-600' : 'text-slate-400'}`}
+                  className={`p-1 rounded hover:bg-slate-100 ${msg.feedback === 'HELPFUL' ? 'text-emerald-700' : 'text-slate-500'}`}
+                  aria-pressed={msg.feedback === 'HELPFUL'}
                   title="Helpful"
                 >
                   <ThumbsUp size={12} />
                 </button>
-                <button
+                <button aria-label="Unhelpful"
                   onClick={() => onFeedback(msg.id, msg.historyId!, 'UNHELPFUL')}
-                  className={`p-1 rounded hover:bg-slate-100 ${msg.feedback === 'UNHELPFUL' ? 'text-red-600' : 'text-slate-400'}`}
+                  className={`p-1 rounded hover:bg-slate-100 ${msg.feedback === 'UNHELPFUL' ? 'text-red-600' : 'text-slate-500'}`}
+                  aria-pressed={msg.feedback === 'UNHELPFUL'}
                   title="Unhelpful"
                 >
                   <ThumbsDown size={12} />
@@ -476,7 +445,7 @@ function MessageBubble({
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function KnowledgePage() {
-  const [historyOpen, setHistoryOpen] = useState(true);
+  const [historyOpen, setHistoryOpen] = useState(() => window.innerWidth >= 1024);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
   const [input, setInput] = useState('');
@@ -485,62 +454,39 @@ export default function KnowledgePage() {
 
   const [kbList, setKbList] = useState<string[]>([]);
   const [selectedKb, setSelectedKb] = useState<string>('');
-  const [ragMode, setRagMode] = useState<'graph_rag' | 'hybrid_rag'>('graph_rag');
+  const [ragMode, setRagMode] = useState<RagMode>('graph_rag');
   const [docCount, setDocCount] = useState<number | null>(null);
-  const [historyItems, setHistoryItems] = useState<ConvHistory[]>([]);
+
+  const [historyItems, setHistoryItems] = useState<Conversation[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (messages.length > 1) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const refreshConversations = useCallback(async () => {
+  const refreshHistory = useCallback(async () => {
     try {
-      const list = await ragConversationsApi.list();
-      setHistoryItems(
-        list.map(conv => ({
-          id: conv.id,
-          question: conv.title,
-          time: formatTimeLabel(conv.updated_at),
-          citations: 0,
-          category: conv.kb_name || undefined,
-        })),
-      );
-    } catch {
-      // Giữ rỗng nếu chưa đăng nhập hoặc DB chưa migrate
+      setHistoryItems(await listConversations());
+      setHistoryError(null);
+    } catch (err) {
+      setHistoryError(errorText(err));
     }
   }, []);
 
   useEffect(() => {
-    void refreshConversations();
-  }, [refreshConversations]);
+    void refreshHistory();
+    listKnowledgeBases()
+      .then(kbs => setKbList(kbs.map(k => k.kb_name)))
+      .catch(() => setKbList([]));
+  }, [refreshHistory]);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const kbs = await ragApi.knowledgeBases();
-        if (cancelled) return;
-        const names = kbs.map(k => k.kb_name || k.name || '').filter(Boolean);
-        setKbList(names);
-      } catch {
-        // Giữ rỗng nếu chưa có token hoặc KB chưa khởi tạo
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const docs = await ragApi.documents(selectedKb) as DocumentItem[];
-        if (!cancelled) setDocCount(Array.isArray(docs) ? docs.length : 0);
-      } catch {
-        if (!cancelled) setDocCount(null);
-      }
-    })();
+    listDocuments(selectedKb)
+      .then(docs => { if (!cancelled) setDocCount(docs.length); })
+      .catch(() => { if (!cancelled) setDocCount(null); });
     return () => { cancelled = true; };
   }, [selectedKb]);
 
@@ -554,158 +500,115 @@ export default function KnowledgePage() {
 
     const userMsg: Message = { id: `${Date.now()}-u`, role: 'user', content: trimmed };
     const loadMsg: Message = { id: `${Date.now()}-l`, role: 'assistant', content: '', loading: true };
-    setMessages(prev => [...prev, userMsg, loadMsg]);
+    const nextWithLoading = [...messages, userMsg, loadMsg];
+    setMessages(nextWithLoading);
 
     try {
-      const data = await ragApi.query<RagQueryResponse>({
-        question: trimmed,
-        kb_name: selectedKb || null,
-        rag_mode: ragMode,
-        conversation_id: activeConvId,
-      });
-
-      const resolvedConvId = data.conversation_id || activeConvId;
-      if (resolvedConvId) setActiveConvId(resolvedConvId);
-
-      const sources = mapCitationsToSources(data.citations, data.max_similarity);
+      const data = await askQuestion(trimmed, selectedKb, ragMode, activeConvId);
       const aiMsg: Message = {
         id: `${Date.now()}-a`,
         role: 'assistant',
         content: data.answer,
-        sources,
         historyId: data.history_id,
         feedback: null,
-        meta: {
-          ragMode: data.rag_mode,
-          graphNodes: data.graph_nodes_traversed,
-          latencyMs: data.latency_ms,
-          model: data.model,
-          isFallback: data.is_fallback,
-        },
+        ...answerFields(data),
       };
-
-      setMessages(prev => [...prev.filter(m => !m.loading), aiMsg]);
-
-      if (resolvedConvId) {
-        setHistoryItems(prev => [
-          {
-            id: resolvedConvId,
-            question: prev.find(i => i.id === resolvedConvId)?.question || trimmed,
-            time: formatTimeLabel(),
-            citations: sources.length,
-            category: selectedKb || undefined,
-          },
-          ...prev.filter(i => i.id !== resolvedConvId),
-        ]);
-        void refreshConversations();
-      }
+      setMessages([...messages, userMsg, aiMsg]);
+      setActiveConvId(data.conversation_id);
+      void refreshHistory();
     } catch (err) {
       const errMsg: Message = {
         id: `${Date.now()}-e`,
         role: 'assistant',
         error: true,
-        content: `Không thể truy vấn RAG: ${err instanceof Error ? err.message : 'Lỗi không xác định'}`,
+        content: `RAG query failed: ${errorText(err)}`,
       };
-      setMessages(prev => [...prev.filter(m => !m.loading), errMsg]);
+      setMessages([...messages, userMsg, errMsg]);
     } finally {
       setLoading(false);
     }
-  }, [activeConvId, loading, ragMode, refreshConversations, selectedKb]);
+  }, [activeConvId, loading, messages, ragMode, refreshHistory, selectedKb]);
 
-  const handleFeedback = useCallback(async (msgId: string, historyId: number, rating: 'HELPFUL' | 'UNHELPFUL') => {
+  const handleFeedback = useCallback(async (msgId: string, historyId: number, rating: Feedback) => {
     try {
-      await ragApi.feedback(historyId, rating);
+      await sendFeedback(historyId, rating);
       setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, feedback: rating } : m)));
     } catch (err) {
       console.error('Feedback failed:', err);
     }
   }, []);
 
+  // While an answer is pending the open conversation must not change under it.
   const handleSelectConv = async (id: string) => {
-    setActiveConvId(id);
-    setSelectedSource(null);
+    if (loading) return;
     setLoading(true);
     try {
-      const detail = await ragConversationsApi.get(id);
-      if (detail.conversation.kb_name) setSelectedKb(detail.conversation.kb_name);
-      const mapped: Message[] = (detail.messages || []).map(m => {
-        const citations = Array.isArray(m.metadata?.citations) ? m.metadata.citations : [];
-        return {
-          id: m.id,
-          role: m.role,
-          content: m.content,
-          historyId: m.rag_history_id ?? null,
+      const conv = await getConversation(id);
+      setActiveConvId(id);
+      setSelectedSource(null);
+      setHistoryError(null);
+      setMessages([...INITIAL_MESSAGES, ...conv.messages.map((m): Message => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        ...(m.role === 'assistant' && {
+          historyId: m.history_id,
           feedback: m.feedback === 'HELPFUL' || m.feedback === 'UNHELPFUL' ? m.feedback : null,
-          sources: m.role === 'assistant' ? mapCitationsToSources(citations) : undefined,
-          meta: m.role === 'assistant' && m.metadata?.rag_mode
-            ? {
-              ragMode: String(m.metadata.rag_mode),
-              graphNodes: 0,
-              latencyMs: 0,
-              model: '',
-              isFallback: false,
-            }
-            : undefined,
-        };
-      });
-      setMessages(mapped.length ? mapped : INITIAL_MESSAGES);
+          ...answerFields(m.metadata),
+        }),
+      }))]);
     } catch (err) {
-      setMessages([
-        ...INITIAL_MESSAGES,
-        {
-          id: `${Date.now()}-err`,
-          role: 'assistant',
-          error: true,
-          content: `Không thể tải hội thoại: ${err instanceof Error ? err.message : 'Lỗi không xác định'}`,
-        },
-      ]);
+      setHistoryError(errorText(err));
     } finally {
       setLoading(false);
     }
   };
 
+  const handleDeleteConv = async (id: string) => {
+    if (loading) return;
+    try {
+      await deleteConversation(id);
+      if (activeConvId === id) handleNewConversation();
+      await refreshHistory();
+    } catch (err) {
+      setHistoryError(errorText(err));
+    }
+  };
+
   const handleNewConversation = () => {
+    if (loading) return;
     setMessages(INITIAL_MESSAGES);
     setActiveConvId(null);
     setSelectedSource(null);
     setInput('');
   };
 
-  const handleDeleteConv = async (id: string) => {
-    try {
-      await ragConversationsApi.delete(id);
-    } catch (err) {
-      console.error('Delete RAG conversation failed:', err);
-    }
-    setHistoryItems(prev => prev.filter(i => i.id !== id));
-    if (activeConvId === id) handleNewConversation();
-  };
-
   const isDefaultState = messages.length <= 1;
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className="relative flex h-full min-h-0">
       <KnowledgeHistoryDrawer
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
-        onSelectConv={id => { void handleSelectConv(id); }}
-        onDeleteConv={id => { void handleDeleteConv(id); }}
+        onSelectConv={handleSelectConv}
+        onDeleteConv={handleDeleteConv}
         activeId={activeConvId}
         items={historyItems}
+        error={historyError}
       />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <div className="flex items-center gap-3 px-5 py-2.5 border-b border-slate-100 bg-white flex-shrink-0 flex-wrap">
-          <div className="flex items-center gap-1.5 text-xs text-violet-600">
-            <span className="w-1.5 h-1.5 rounded-full bg-violet-500" />
+          <div className="flex items-center gap-1.5 text-xs text-primary-600">
+            <span className="w-1.5 h-1.5 rounded-full bg-primary-500" />
             <span className="font-medium">Enterprise RAG</span>
-            <span className="text-slate-400">
+            <span className="text-slate-500">
               {docCount !== null ? `· ${docCount} documents indexed` : '· live API'}
             </span>
           </div>
 
-          <div className="flex items-center gap-2 ml-2">
-            <select
+          <div className="flex flex-wrap items-center gap-2 md:ml-2">
+            <select aria-label="Knowledge base"
               value={selectedKb}
               onChange={e => setSelectedKb(e.target.value)}
               className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 text-slate-700"
@@ -714,9 +617,9 @@ export default function KnowledgePage() {
               {kbList.map(kb => <option key={kb} value={kb}>{kb}</option>)}
             </select>
 
-            <select
+            <select aria-label="Retrieval mode"
               value={ragMode}
-              onChange={e => setRagMode(e.target.value as 'graph_rag' | 'hybrid_rag')}
+              onChange={e => setRagMode(e.target.value as RagMode)}
               className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 text-slate-700"
             >
               <option value="graph_rag">graph_rag</option>
@@ -726,9 +629,10 @@ export default function KnowledgePage() {
 
           <div className="ml-auto flex items-center gap-2">
             <button
+              aria-expanded={historyOpen}
               onClick={() => setHistoryOpen(o => !o)}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${historyOpen
-                  ? 'bg-violet-50 border-violet-200 text-violet-700'
+                  ? 'bg-primary-50 border-primary-200 text-primary-700'
                   : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
             >
@@ -736,7 +640,7 @@ export default function KnowledgePage() {
             </button>
             <button
               onClick={handleNewConversation}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary-600 hover:bg-primary-700 text-white transition-colors"
             >
               <Plus size={13} />New Conversation
             </button>
@@ -747,34 +651,34 @@ export default function KnowledgePage() {
           {isDefaultState ? (
             <div className="max-w-2xl mx-auto">
               <div className="text-center mb-6">
-                <div className="w-10 h-10 rounded-2xl bg-violet-50 flex items-center justify-center mx-auto mb-3">
-                  <BookOpen size={20} className="text-violet-600" />
+                <div className="w-10 h-10 rounded-2xl bg-primary-50 flex items-center justify-center mx-auto mb-3">
+                  <BookOpen size={20} className="text-primary-600" />
                 </div>
                 <h3 className="text-base font-semibold text-slate-900 mb-1">Knowledge Assistant</h3>
-                <p className="text-sm text-slate-500">Tra cứu tài liệu nội bộ, SOP, chính sách và quy trình nghiệp vụ.</p>
+                <p className="text-sm text-slate-500">Search internal documents, SOPs, policies and business processes.</p>
               </div>
               <div className="space-y-2">
-                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mb-2">Câu hỏi thường gặp</p>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-2">Frequently asked questions</p>
                 {suggestions.map(s => (
                   <button
                     key={s}
-                    onClick={() => { void sendMessage(s); }}
-                    className="w-full flex items-center gap-2 px-4 py-3 bg-white border border-slate-200 rounded-xl hover:border-violet-300 hover:bg-violet-50/50 text-left transition-all group"
+                    onClick={() => sendMessage(s)}
+                    className="w-full flex items-center gap-2 px-4 py-3 bg-white border border-slate-200 rounded-xl hover:border-primary-300 hover:bg-primary-50/50 text-left transition-all group"
                   >
-                    <div className="w-1.5 h-1.5 rounded-full bg-slate-300 group-hover:bg-violet-400 flex-shrink-0" />
-                    <span className="text-sm text-slate-700 group-hover:text-violet-700">{s}</span>
+                    <div className="w-1.5 h-1.5 rounded-full bg-slate-300 group-hover:bg-primary-400 flex-shrink-0" />
+                    <span className="text-sm text-slate-700 group-hover:text-primary-700">{s}</span>
                   </button>
                 ))}
               </div>
             </div>
           ) : (
-            <div className="max-w-2xl mx-auto space-y-5">
+            <div role="log" aria-label="Conversation" className="max-w-2xl mx-auto space-y-5">
               {messages.map(msg => (
                 <MessageBubble
                   key={msg.id}
                   msg={msg}
                   onSourceClick={setSelectedSource}
-                  onFeedback={(msgId, historyId, rating) => { void handleFeedback(msgId, historyId, rating); }}
+                  onFeedback={handleFeedback}
                 />
               ))}
             </div>
@@ -784,18 +688,19 @@ export default function KnowledgePage() {
 
         <div className="border-t border-slate-200 bg-white px-5 py-4 flex-shrink-0">
           <div className="max-w-2xl mx-auto flex gap-3">
-            <textarea
+            <textarea aria-label="Your question"
               value={input}
               onChange={e => setInput(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void sendMessage(input); } }}
-              placeholder="Đặt câu hỏi về chính sách, quy trình hoặc nghiệp vụ..."
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(input); } }}
+              placeholder="Ask about policies, processes or operations..."
               rows={2}
-              className="flex-1 px-4 py-3 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 resize-none placeholder-slate-400 text-slate-900 leading-relaxed"
+              className="flex-1 px-4 py-3 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40 focus:border-primary-400 resize-none placeholder-slate-500 text-slate-900 leading-relaxed"
             />
             <button
-              onClick={() => { void sendMessage(input); }}
+              aria-label="Send question"
+              onClick={() => sendMessage(input)}
               disabled={!input.trim() || loading}
-              className="px-4 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white rounded-xl transition-colors flex items-center justify-center"
+              className="px-4 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white rounded-xl transition-colors flex items-center justify-center"
             >
               {loading
                 ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -803,8 +708,8 @@ export default function KnowledgePage() {
               }
             </button>
           </div>
-          <p className="text-[10px] text-slate-400 mt-2 max-w-2xl mx-auto">
-            Câu trả lời được tạo từ tài liệu nội bộ đã được kiểm duyệt. Nhấn vào citation để xem nguồn gốc.
+          <p className="text-xs text-slate-500 mt-2 max-w-2xl mx-auto">
+            Answers are generated from approved internal documents. Click a citation to view its source.
           </p>
         </div>
       </div>

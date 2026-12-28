@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import {
   TrendingUp, TrendingDown, DollarSign, ShoppingCart, Package, BarChart2,
-  ArrowRight, ArrowLeft, LayoutDashboard, Activity, Map, Box, GripHorizontal, Plus, X
+  ArrowRight, ArrowLeft, LayoutDashboard, Activity, Map, Box, GripHorizontal, ChevronLeft, ChevronRight, Plus, X
 } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -18,17 +18,17 @@ interface DashboardPageProps {
 
 // ─── Danh sách các loại Dashboard (Mock Data) ──────────────────────────────
 const availableDashboards = [
-  { id: 'executive', title: 'Executive Overview', desc: 'Tổng quan doanh thu, đơn hàng và hiệu suất toàn công ty.', icon: LayoutDashboard, color: 'text-indigo-600', bg: 'bg-indigo-50' },
-  { id: 'inventory', title: 'Inventory Health', desc: 'Theo dõi tình trạng kho hàng, mức độ tồn kho và cảnh báo hết hàng.', icon: Box, color: 'text-amber-600', bg: 'bg-amber-50' },
-  { id: 'store-ops', title: 'Store Operations', desc: 'Phân tích hiệu suất theo từng chi nhánh và khu vực địa lý.', icon: Map, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-  { id: 'marketing', title: 'Marketing & Sales', desc: 'Hiệu quả chiến dịch, xu hướng danh mục sản phẩm và top bán chạy.', icon: Activity, color: 'text-violet-600', bg: 'bg-violet-50' },
+  { id: 'executive', title: 'Executive Overview', desc: 'Company-wide overview of revenue, orders and performance.', icon: LayoutDashboard, color: 'text-primary-600', bg: 'bg-primary-50' },
+  { id: 'inventory', title: 'Inventory Health', desc: 'Track warehouse status, stock levels and out-of-stock alerts.', icon: Box, color: 'text-amber-700', bg: 'bg-amber-50' },
+  { id: 'store-ops', title: 'Store Operations', desc: 'Analyze performance by store and geographic region.', icon: Map, color: 'text-emerald-700', bg: 'bg-emerald-50' },
+  { id: 'marketing', title: 'Marketing & Sales', desc: 'Campaign performance, product category trends and best sellers.', icon: Activity, color: 'text-sky-700', bg: 'bg-sky-50' },
 ];
 
 const kpiCards = [
-  { label: 'Total Revenue', value: '$1.28M', change: '+12.4%', positive: true, icon: DollarSign, color: 'text-indigo-600', bg: 'bg-indigo-50', sub: 'vs. previous period' },
-  { label: 'Total Orders', value: '24,892', change: '+8.2%', positive: true, icon: ShoppingCart, color: 'text-violet-600', bg: 'bg-violet-50', sub: 'vs. previous period' },
-  { label: 'Units Sold', value: '68,430', change: '+15.7%', positive: true, icon: Package, color: 'text-emerald-600', bg: 'bg-emerald-50', sub: 'vs. previous period' },
-  { label: 'Avg. Order Value', value: '$51.42', change: '+3.6%', positive: true, icon: BarChart2, color: 'text-amber-600', bg: 'bg-amber-50', sub: 'vs. previous period' },
+  { label: 'Total Revenue', value: '$1.28M', change: '+12.4%', positive: true, icon: DollarSign, color: 'text-primary-600', bg: 'bg-primary-50', sub: 'vs. previous period' },
+  { label: 'Total Orders', value: '24,892', change: '+8.2%', positive: true, icon: ShoppingCart, color: 'text-sky-700', bg: 'bg-sky-50', sub: 'vs. previous period' },
+  { label: 'Units Sold', value: '68,430', change: '+15.7%', positive: true, icon: Package, color: 'text-emerald-700', bg: 'bg-emerald-50', sub: 'vs. previous period' },
+  { label: 'Avg. Order Value', value: '$51.42', change: '+3.6%', positive: true, icon: BarChart2, color: 'text-amber-700', bg: 'bg-amber-50', sub: 'vs. previous period' },
 ];
 
 // ─── MASTER LIST CÁC WIDGET ────────────────────────────────────────────────
@@ -126,6 +126,13 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
     setWidgets(newWidgets);
   };
 
+  // Same result as dragging, for keyboard and single-pointer users
+  const moveWidget = (index: number, offset: number) => {
+    const next = [...widgets];
+    [next[index], next[index + offset]] = [next[index + offset], next[index]];
+    setWidgets(next);
+  };
+
   const onDragEnd = () => {
     setDraggedIdx(null);
   };
@@ -133,10 +140,10 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
   // ─── GIAO DIỆN 1: Quản lý / Chọn Dashboard ────────────────────────────────
   if (!activeDashboard) {
     return (
-      <div className="p-6 space-y-6 animate-fade-in max-w-6xl mx-auto">
+      <div className="p-4 md:p-6 space-y-6 animate-fade-in max-w-6xl mx-auto">
         <div>
-          <h2 className="text-xl font-700 text-slate-900">{greeting()}, {userName.split(' ').slice(-2).join(' ')} 👋</h2>
-          <p className="text-sm text-slate-500 mt-0.5">Vui lòng chọn một Dashboard bên dưới để xem báo cáo chi tiết.</p>
+          <h2 className="text-xl font-700 text-slate-900">{greeting()}, {userName.split(' ').slice(-2).join(' ')}</h2>
+          <p className="text-sm text-slate-500 mt-0.5">Select a dashboard below to view its detailed report.</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -146,18 +153,18 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
               <button
                 key={db.id}
                 onClick={() => setActiveDashboard(db.id)}
-                className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-indigo-300 hover:shadow-md transition-all group relative overflow-hidden"
+                className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-primary-300 hover:shadow-md transition-all group relative overflow-hidden"
               >
                 <div className={`w-12 h-12 rounded-xl ${db.bg} flex items-center justify-center mb-4 group-hover:scale-110 transition-transform`}>
                   <Icon size={24} className={db.color} />
                 </div>
-                <h3 className="text-base font-600 text-slate-900 mb-2 group-hover:text-indigo-600 transition-colors">
+                <h3 className="text-base font-600 text-slate-900 mb-2 group-hover:text-primary-600 transition-colors">
                   {db.title}
                 </h3>
                 <p className="text-sm text-slate-500 leading-relaxed mb-4">
                   {db.desc}
                 </p>
-                <div className="flex items-center text-xs font-600 text-indigo-600 opacity-0 group-hover:opacity-100 transform translate-y-2 group-hover:translate-y-0 transition-all">
+                <div className="flex items-center text-xs font-600 text-primary-600 transition-all">
                   View Dashboard <ArrowRight size={14} className="ml-1" />
                 </div>
               </button>
@@ -172,27 +179,28 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
 
   // ─── GIAO DIỆN 2: Chi tiết Dashboard đã chọn ──────────────────────────────
   return (
-    <div className="p-6 space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between">
+    <div className="p-4 md:p-6 space-y-6 animate-fade-in">
+      <div className="flex flex-wrap gap-3 items-center justify-between">
         <div className="flex items-center gap-4">
-          <button
+          <button aria-label="Back to dashboard list"
             onClick={() => setActiveDashboard(null)}
             className="p-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 transition-colors"
-            title="Quay lại danh sách Dashboard"
+            title="Back to dashboard list"
           >
             <ArrowLeft size={16} />
           </button>
           <div>
             <h2 className="text-xl font-700 text-slate-900">{currentDbInfo?.title || 'Dashboard'}</h2>
-            <p className="text-sm text-slate-500 mt-0.5">Dữ liệu được cập nhật tự động cho kỳ báo cáo hiện tại.</p>
+            <p className="text-sm text-slate-500 mt-0.5">Data updates automatically for the current reporting period.</p>
           </div>
         </div>
 
         {/* Nút Add Widget */}
         <div className="relative" ref={addMenuRef}>
           <button
+            aria-expanded={isAddMenuOpen}
             onClick={() => setIsAddMenuOpen(!isAddMenuOpen)}
-            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-600 rounded-lg transition-colors"
+            className="flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-600 rounded-lg transition-colors"
           >
             <Plus size={14} /> Add Widget
           </button>
@@ -213,8 +221,8 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
                     onClick={() => handleAddWidget(w.id)}
                     className="w-full text-left px-4 py-2.5 hover:bg-slate-50 transition-colors flex flex-col group"
                   >
-                    <span className="text-xs font-600 text-slate-900 group-hover:text-indigo-600">{w.title}</span>
-                    <span className="text-[10px] text-slate-500">{w.desc}</span>
+                    <span className="text-xs font-600 text-slate-900 group-hover:text-primary-600">{w.title}</span>
+                    <span className="text-xs text-slate-500">{w.desc}</span>
                   </button>
                 ))
               )}
@@ -233,14 +241,14 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
                 <div className={`w-9 h-9 rounded-lg ${card.bg} flex items-center justify-center`}>
                   <Icon size={18} className={card.color} />
                 </div>
-                <span className={`flex items-center gap-0.5 text-xs font-500 ${card.positive ? 'text-emerald-600' : 'text-red-500'}`}>
+                <span className={`flex items-center gap-0.5 text-xs font-500 ${card.positive ? 'text-emerald-700' : 'text-red-600'}`}>
                   {card.positive ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
                   {card.change}
                 </span>
               </div>
-              <div className="text-xl font-700 text-slate-900">{card.value}</div>
+              <div className="text-2xl font-600 font-mono tabular-nums text-slate-900">{card.value}</div>
               <div className="text-xs text-slate-500 mt-0.5">{card.label}</div>
-              <div className="text-[10px] text-slate-400 mt-0.5">{card.sub}</div>
+              <div className="text-xs text-slate-500 mt-0.5">{card.sub}</div>
             </div>
           );
         })}
@@ -259,22 +267,28 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
               onDragStart={(e) => onDragStart(e, index)}
               onDragOver={(e) => onDragOver(e, index)}
               onDragEnd={onDragEnd}
-              className={`${widget.span} bg-white rounded-xl border border-slate-200 p-5 shadow-sm transition-all duration-200 ${draggedIdx === index ? 'opacity-40 scale-[0.98] border-indigo-400 border-dashed z-10' : 'opacity-100 hover:border-slate-300'
+              className={`${widget.span} bg-white rounded-xl border border-slate-200 p-5 shadow-sm transition-all duration-200 ${draggedIdx === index ? 'opacity-40 scale-[0.98] border-primary-400 border-dashed z-10' : 'opacity-100 hover:border-slate-300'
                 }`}
             >
               {/* Common Header cho mọi Widget */}
               <div className="flex items-center justify-between mb-5">
                 <div>
                   <h3 className="text-sm font-600 text-slate-900">{widgetInfo?.title}</h3>
-                  {widgetInfo?.desc && <p className="text-xs text-slate-400 mt-0.5">{widgetInfo.desc}</p>}
+                  {widgetInfo?.desc && <p className="text-xs text-slate-500 mt-0.5">{widgetInfo.desc}</p>}
                 </div>
                 <div className="flex items-center gap-1">
-                  <div className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-md cursor-move">
+                  <button onClick={() => moveWidget(index, -1)} disabled={index === 0} aria-label={`Move ${widgetInfo?.title} earlier`} className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-md disabled:opacity-40">
+                    <ChevronLeft size={14} />
+                  </button>
+                  <button onClick={() => moveWidget(index, 1)} disabled={index === widgets.length - 1} aria-label={`Move ${widgetInfo?.title} later`} className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-md disabled:opacity-40">
+                    <ChevronRight size={14} />
+                  </button>
+                  <div aria-hidden="true" className="p-1.5 text-slate-500 hover:text-slate-600 hover:bg-slate-100 rounded-md cursor-move">
                     <GripHorizontal size={14} />
                   </div>
-                  <button
+                  <button aria-label="Remove widget"
                     onClick={() => handleRemoveWidget(widget.id)}
-                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md cursor-pointer"
+                    className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-md cursor-pointer"
                   >
                     <X size={14} />
                   </button>
@@ -287,15 +301,15 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
                   <AreaChart data={revenueTrendData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
                     <defs>
                       <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#4338CA" stopOpacity={0.15} />
-                        <stop offset="95%" stopColor="#4338CA" stopOpacity={0} />
+                        <stop offset="5%" stopColor="#1E40AF" stopOpacity={0.15} />
+                        <stop offset="95%" stopColor="#1E40AF" stopOpacity={0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94A3B8' }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 11, fill: '#94A3B8' }} axisLine={false} tickLine={false} tickFormatter={v => `$${(v / 1000).toFixed(0)}K`} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#475569' }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 12, fill: '#475569' }} axisLine={false} tickLine={false} tickFormatter={v => `$${(v / 1000).toFixed(0)}K`} />
                     <Tooltip content={<CustomTooltip />} />
-                    <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#4338CA" strokeWidth={2} fill="url(#revGrad)" dot={false} activeDot={{ r: 4, fill: '#4338CA' }} />
+                    <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#1E40AF" strokeWidth={2} fill="url(#revGrad)" dot={false} activeDot={{ r: 4, fill: '#1E40AF' }} />
                   </AreaChart>
                 </ResponsiveContainer>
               )}
@@ -329,11 +343,11 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
               {widget.id === 'category' && (
                 <ResponsiveContainer width="100%" height={200}>
                   <BarChart data={categoryData} layout="vertical" margin={{ top: 0, right: 20, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" horizontal={false} />
-                    <XAxis type="number" tick={{ fontSize: 11, fill: '#94A3B8' }} axisLine={false} tickLine={false} tickFormatter={v => `$${(v / 1000).toFixed(0)}K`} />
-                    <YAxis type="category" dataKey="category" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} width={110} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
+                    <XAxis type="number" tick={{ fontSize: 12, fill: '#475569' }} axisLine={false} tickLine={false} tickFormatter={v => `$${(v / 1000).toFixed(0)}K`} />
+                    <YAxis type="category" dataKey="category" tick={{ fontSize: 12, fill: '#475569' }} axisLine={false} tickLine={false} width={110} />
                     <Tooltip content={<CustomTooltip />} />
-                    <Bar dataKey="revenue" name="Revenue" fill="#4338CA" radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="revenue" name="Revenue" fill="#1E40AF" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -348,7 +362,7 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-xs text-slate-700 font-500 truncate max-w-[180px]">{store.store}</span>
                           <div className="flex items-center gap-2">
-                            <span className={`text-[10px] font-500 ${onTarget ? 'text-emerald-600' : 'text-amber-600'}`}>{pct}%</span>
+                            <span className={`text-xs font-500 ${onTarget ? 'text-emerald-700' : 'text-amber-700'}`}>{pct}%</span>
                             <span className="text-xs font-500 text-slate-900">${(store.revenue / 1000).toFixed(0)}K</span>
                           </div>
                         </div>
@@ -369,7 +383,7 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left">
                     <thead>
-                      <tr className="border-b border-slate-100 text-slate-400">
+                      <tr className="border-b border-slate-100 text-slate-500">
                         <th className="pb-2 font-600 uppercase">Product Name</th>
                         <th className="pb-2 font-600 uppercase text-right">Category</th>
                         <th className="pb-2 font-600 uppercase text-right">Revenue</th>
@@ -384,10 +398,10 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
                       ].map((item, i) => (
                         <tr key={item.id} className="border-b border-slate-50 last:border-0">
                           <td className="py-2.5 font-500 text-slate-900 flex items-center gap-2">
-                            <span className="text-slate-400 w-3">{i + 1}</span> {item.name}
+                            <span className="text-slate-500 w-3">{i + 1}</span> {item.name}
                           </td>
                           <td className="py-2.5 text-right text-slate-500">{item.cat}</td>
-                          <td className="py-2.5 text-right font-600 text-emerald-600">{item.rev}</td>
+                          <td className="py-2.5 text-right font-600 text-emerald-700">{item.rev}</td>
                         </tr>
                       ))}
                     </tbody>

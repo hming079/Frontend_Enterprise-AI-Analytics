@@ -48,20 +48,22 @@ const roleLabels: Record<UserRole, string> = {
 
 const roleDotColor: Record<UserRole, string> = {
   admin: 'bg-red-500',
-  manager: 'bg-violet-500',
-  user: 'bg-indigo-500',
+  manager: 'bg-sky-500',
+  user: 'bg-primary-500',
 };
 
 const roleTagColor: Record<UserRole, string> = {
   admin: 'bg-red-50 text-red-700',
-  manager: 'bg-violet-50 text-violet-700',
-  user: 'bg-indigo-50 text-indigo-700',
+  manager: 'bg-sky-50 text-sky-700',
+  user: 'bg-primary-50 text-primary-700',
 };
 
 interface SidebarProps {
   currentPage: string;
   onNavigate: (page: string) => void;
   collapsed: boolean;
+  /** Whether the drawer is shown on small screens. */
+  mobileOpen: boolean;
   onToggleCollapse: () => void;
   userRole: UserRole;
   userName: string;
@@ -69,9 +71,10 @@ interface SidebarProps {
 }
 
 export default function Sidebar({
-  currentPage, onNavigate, collapsed, onToggleCollapse,
+  currentPage, onNavigate, collapsed: collapsedOnDesktop, mobileOpen, onToggleCollapse,
   userRole, userName, onLogout,
 }: SidebarProps) {
+  const collapsed = collapsedOnDesktop && !mobileOpen;
   const visibleItems = navItems.filter(i => i.roles.includes(userRole));
 
   const grouped = sectionOrder.reduce<Record<string, NavItem[]>>((acc, s) => {
@@ -84,37 +87,37 @@ export default function Sidebar({
 
   return (
     <aside
-      className={`flex flex-col bg-white border-r border-slate-200 flex-shrink-0 transition-all duration-200 ease-in-out`}
-      style={{ width: collapsed ? 64 : 240, height: '100vh', position: 'sticky', top: 0 }}
+      className={`flex flex-col bg-white border-r border-slate-200 flex-shrink-0 h-dvh sticky top-0 transition-all duration-200 ease-in-out max-lg:fixed max-lg:left-0 max-lg:z-40 ${mobileOpen ? '' : 'max-lg:-translate-x-full max-lg:invisible'}`}
+      style={{ width: collapsed ? 64 : 240 }}
     >
       {/* Logo */}
       <div className="flex items-center h-14 px-4 border-b border-slate-200 flex-shrink-0 gap-2.5">
-        <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center flex-shrink-0">
+        <div className="w-7 h-7 rounded-lg bg-primary-600 flex items-center justify-center flex-shrink-0">
           <Brain size={14} className="text-white" />
         </div>
         {!collapsed && (
           <div className="flex-1 min-w-0">
             <div className="text-sm font-700 text-slate-900 leading-none">Enterprise AI</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Analytics Platform</div>
+            <div className="text-xs text-slate-500 mt-0.5">Analytics Platform</div>
           </div>
         )}
-        <button
+        <button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           onClick={onToggleCollapse}
-          className="flex-shrink-0 p-1 rounded-md hover:bg-slate-100 text-slate-400 hover:text-slate-600"
+          className="max-lg:hidden flex-shrink-0 p-1 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-600"
         >
           {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
         </button>
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-1">
+      <nav aria-label="Main" className="flex-1 overflow-y-auto py-3 px-2 space-y-1">
         {sectionOrder.map(section => {
           const items = grouped[section];
           if (!items) return null;
           return (
             <div key={section} className="mb-3">
               {!collapsed && (
-                <div className="px-2 mb-1 text-[10px] font-600 text-slate-400 uppercase tracking-widest select-none">
+                <div className="px-2 mb-1 text-xs font-600 text-slate-500 uppercase tracking-widest select-none">
                   {sectionLabels[section]}
                 </div>
               )}
@@ -126,12 +129,14 @@ export default function Sidebar({
                     <button
                       key={item.id}
                       onClick={() => onNavigate(item.id)}
+                      aria-current={active ? 'page' : undefined}
+                      aria-label={collapsed ? item.label : undefined}
                       title={collapsed ? item.label : undefined}
                       className={`
                         w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left text-sm
                         transition-colors duration-100
                         ${active
-                          ? 'bg-indigo-50 text-indigo-700 font-500'
+                          ? 'bg-primary-50 text-primary-700 font-500'
                           : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                         }
                         ${collapsed ? 'justify-center' : ''}
@@ -139,13 +144,13 @@ export default function Sidebar({
                     >
                       <Icon
                         size={15}
-                        className={`flex-shrink-0 ${active ? 'text-indigo-600' : 'text-slate-400'}`}
+                        className={`flex-shrink-0 ${active ? 'text-primary-600' : 'text-slate-500'}`}
                       />
                       {!collapsed && (
                         <>
                           <span className="flex-1 truncate leading-none">{item.label}</span>
                           {active && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 flex-shrink-0" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-primary-500 flex-shrink-0" />
                           )}
                         </>
                       )}
@@ -165,7 +170,7 @@ export default function Sidebar({
             onClick={() => onNavigate('settings')}
             className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs transition-colors ${currentPage === 'settings'
               ? 'bg-slate-100 text-slate-900 font-500'
-              : 'text-slate-400 hover:bg-slate-50 hover:text-slate-600'
+              : 'text-slate-500 hover:bg-slate-50 hover:text-slate-600'
               }`}
           >
             <Settings size={13} className="flex-shrink-0" />
@@ -175,10 +180,10 @@ export default function Sidebar({
       )}
       {userRole === 'admin' && collapsed && (
         <div className="px-2 py-1.5 border-t border-slate-100">
-          <button
+          <button aria-label="System Settings"
             onClick={() => onNavigate('settings')}
             title="System Settings"
-            className="w-full flex items-center justify-center p-1.5 rounded-lg text-slate-400 hover:bg-slate-50 hover:text-slate-600"
+            className="w-full flex items-center justify-center p-1.5 rounded-lg text-slate-500 hover:bg-slate-50 hover:text-slate-600"
           >
             <Settings size={13} />
           </button>
@@ -189,31 +194,31 @@ export default function Sidebar({
       <div className="border-t border-slate-200 p-2 flex-shrink-0">
         {!collapsed ? (
           <div className="flex items-center gap-2.5 px-2 py-2 rounded-lg group">
-            <div className="w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
-              <span className="text-[11px] font-700 text-indigo-700">{initials}</span>
+            <div className="w-7 h-7 rounded-full bg-primary-100 flex items-center justify-center flex-shrink-0">
+              <span className="text-xs font-700 text-primary-700">{initials}</span>
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-xs font-500 text-slate-900 truncate leading-tight">{userName}</div>
               <div className="flex items-center gap-1 mt-0.5">
                 <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${roleDotColor[userRole]}`} />
-                <span className={`text-[10px] font-500 ${roleTagColor[userRole]}`}>
+                <span className={`text-xs font-500 ${roleTagColor[userRole]}`}>
                   {roleLabels[userRole]}
                 </span>
               </div>
             </div>
-            <button
+            <button aria-label="Sign out"
               onClick={onLogout}
               title="Sign out"
-              className="p-1 rounded-md opacity-0 group-hover:opacity-100 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-opacity"
+              className="p-1 rounded-md text-slate-500 hover:text-slate-600 hover:bg-slate-100 transition-opacity"
             >
               <LogOut size={13} />
             </button>
           </div>
         ) : (
-          <button
+          <button aria-label="Sign out"
             onClick={onLogout}
             title="Sign out"
-            className="w-full flex items-center justify-center p-2 rounded-lg text-slate-400 hover:bg-slate-50 hover:text-slate-600"
+            className="w-full flex items-center justify-center p-2 rounded-lg text-slate-500 hover:bg-slate-50 hover:text-slate-600"
           >
             <LogOut size={14} />
           </button>

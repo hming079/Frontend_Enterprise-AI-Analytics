@@ -66,23 +66,23 @@ export const inventoryStatus = [
 ];
 
 export const users: User[] = [
-  { id: '1', name: 'Nguyễn Văn A', email: 'nguyen.vana@company.com', role: 'admin', department: 'IT', status: 'active', lastLogin: '10 phút trước', avatar: 'NV' },
-  { id: '2', name: 'Trần Thị B', email: 'tran.thib@company.com', role: 'manager', department: 'Operations', status: 'active', lastLogin: '1 giờ trước', avatar: 'TT' },
-  { id: '3', name: 'Lê Văn C', email: 'le.vanc@company.com', role: 'user', department: 'Sales', status: 'active', lastLogin: '3 giờ trước', avatar: 'LV' },
-  { id: '4', name: 'Phạm Thị D', email: 'pham.thid@company.com', role: 'user', department: 'HR', status: 'active', lastLogin: 'Hôm qua', avatar: 'PT' },
-  { id: '5', name: 'Hoàng Văn E', email: 'hoang.vane@company.com', role: 'manager', department: 'Finance', status: 'active', lastLogin: '2 giờ trước', avatar: 'HV' },
-  { id: '6', name: 'Vũ Thị F', email: 'vu.thif@company.com', role: 'user', department: 'Inventory', status: 'inactive', lastLogin: '5 ngày trước', avatar: 'VT' },
-  { id: '7', name: 'Đặng Văn G', email: 'dang.vang@company.com', role: 'user', department: 'Sales', status: 'active', lastLogin: '30 phút trước', avatar: 'ĐV' },
-  { id: '8', name: 'Bùi Thị H', email: 'bui.thih@company.com', role: 'manager', department: 'Operations', status: 'active', lastLogin: '4 giờ trước', avatar: 'BT' },
+  { id: '1', name: 'Nguyễn Văn A', email: 'nguyen.vana@company.com', role: 'admin', department: 'IT', status: 'active', lastLogin: '10 minutes ago', avatar: 'NV' },
+  { id: '2', name: 'Trần Thị B', email: 'tran.thib@company.com', role: 'manager', department: 'Operations', status: 'active', lastLogin: '1 hour ago', avatar: 'TT' },
+  { id: '3', name: 'Lê Văn C', email: 'le.vanc@company.com', role: 'user', department: 'Sales', status: 'active', lastLogin: '3 hours ago', avatar: 'LV' },
+  { id: '4', name: 'Phạm Thị D', email: 'pham.thid@company.com', role: 'user', department: 'HR', status: 'active', lastLogin: 'Yesterday', avatar: 'PT' },
+  { id: '5', name: 'Hoàng Văn E', email: 'hoang.vane@company.com', role: 'manager', department: 'Finance', status: 'active', lastLogin: '2 hours ago', avatar: 'HV' },
+  { id: '6', name: 'Vũ Thị F', email: 'vu.thif@company.com', role: 'user', department: 'Inventory', status: 'inactive', lastLogin: '5 days ago', avatar: 'VT' },
+  { id: '7', name: 'Đặng Văn G', email: 'dang.vang@company.com', role: 'user', department: 'Sales', status: 'active', lastLogin: '30 minutes ago', avatar: 'ĐV' },
+  { id: '8', name: 'Bùi Thị H', email: 'bui.thih@company.com', role: 'manager', department: 'Operations', status: 'active', lastLogin: '4 hours ago', avatar: 'BT' },
 ];
 
 export const auditLogs = [
-  { id: '1', timestamp: '09:42 AM, Nov 25', user: 'Nguyễn Văn A', question: 'Doanh thu theo từng cửa hàng trong quý này?', sql: 'SELECT store_name, SUM(revenue) FROM sales GROUP BY store_name', source: 'Maven Toys DB', execTime: '1.2s', status: 'success', rows: 21 },
-  { id: '2', timestamp: '09:38 AM, Nov 25', user: 'Trần Thị B', question: 'Top 10 sản phẩm bán chạy nhất tháng này?', sql: 'SELECT product_name, SUM(quantity) FROM sales WHERE MONTH(date)=11 GROUP BY product_name ORDER BY 2 DESC LIMIT 10', source: 'Maven Toys DB', execTime: '0.8s', status: 'success', rows: 10 },
-  { id: '3', timestamp: '09:15 AM, Nov 25', user: 'Lê Văn C', question: 'Sản phẩm nào có doanh thu giảm mạnh nhất?', sql: 'SELECT product_name, (curr-prev)/prev*100 as growth FROM...', source: 'Maven Toys DB', execTime: '2.1s', status: 'corrected', rows: 5 },
-  { id: '4', timestamp: '08:55 AM, Nov 25', user: 'Phạm Thị D', question: 'Tồn kho hiện tại của danh mục Electronics?', sql: 'SELECT product_name, stock_qty FROM inventory JOIN products ON...', source: 'Maven Toys DB', execTime: '0.6s', status: 'success', rows: 48 },
-  { id: '5', timestamp: '08:32 AM, Nov 25', user: 'Hoàng Văn E', question: 'So sánh doanh thu tháng 10 và tháng 11?', sql: 'SELECT MONTH(date), SUM(revenue) FROM sales WHERE MONTH(date) IN (10,11)', source: 'Maven Toys DB', execTime: '1.5s', status: 'failed', rows: 0 },
-  { id: '6', timestamp: '08:15 AM, Nov 25', user: 'Vũ Thị F', question: 'Cửa hàng nào có hiệu suất tốt nhất Q4?', sql: 'SELECT store_name, SUM(revenue) FROM sales WHERE quarter=4 GROUP BY store_name ORDER BY 2 DESC', source: 'Maven Toys DB', execTime: '0.9s', status: 'success', rows: 21 },
+  { id: '1', timestamp: '09:42 AM, Nov 25', user: 'Nguyễn Văn A', question: 'Revenue by store this quarter?', sql: 'SELECT store_name, SUM(revenue) FROM sales GROUP BY store_name', source: 'Maven Toys DB', execTime: '1.2s', status: 'success', rows: 21 },
+  { id: '2', timestamp: '09:38 AM, Nov 25', user: 'Trần Thị B', question: 'Top 10 best-selling products this month?', sql: 'SELECT product_name, SUM(quantity) FROM sales WHERE MONTH(date)=11 GROUP BY product_name ORDER BY 2 DESC LIMIT 10', source: 'Maven Toys DB', execTime: '0.8s', status: 'success', rows: 10 },
+  { id: '3', timestamp: '09:15 AM, Nov 25', user: 'Lê Văn C', question: 'Which product had the largest revenue decline?', sql: 'SELECT product_name, (curr-prev)/prev*100 as growth FROM...', source: 'Maven Toys DB', execTime: '2.1s', status: 'corrected', rows: 5 },
+  { id: '4', timestamp: '08:55 AM, Nov 25', user: 'Phạm Thị D', question: 'Current inventory for the Electronics category?', sql: 'SELECT product_name, stock_qty FROM inventory JOIN products ON...', source: 'Maven Toys DB', execTime: '0.6s', status: 'success', rows: 48 },
+  { id: '5', timestamp: '08:32 AM, Nov 25', user: 'Hoàng Văn E', question: 'Compare revenue between October and November?', sql: 'SELECT MONTH(date), SUM(revenue) FROM sales WHERE MONTH(date) IN (10,11)', source: 'Maven Toys DB', execTime: '1.5s', status: 'failed', rows: 0 },
+  { id: '6', timestamp: '08:15 AM, Nov 25', user: 'Vũ Thị F', question: 'Which store performed best in Q4?', sql: 'SELECT store_name, SUM(revenue) FROM sales WHERE quarter=4 GROUP BY store_name ORDER BY 2 DESC', source: 'Maven Toys DB', execTime: '0.9s', status: 'success', rows: 21 },
 ];
 
 export const knowledgeDocs = [
@@ -95,12 +95,12 @@ export const knowledgeDocs = [
 ];
 
 export const glossaryTerms = [
-  { id: '1', term: 'Doanh thu', field: 'sales.revenue', synonyms: 'revenue, sales amount, doanh số', definition: 'Tổng giá trị bán hàng đã hoàn thành', formula: 'quantity × unit_price', status: 'active' },
-  { id: '2', term: 'Lợi nhuận gộp', field: 'sales.gross_profit', synonyms: 'gross profit, lãi gộp', definition: 'Doanh thu trừ giá vốn hàng bán', formula: 'revenue - cost_of_goods', status: 'active' },
-  { id: '3', term: 'Tỷ lệ chuyển đổi', field: 'analytics.conversion_rate', synonyms: 'conversion rate, chuyển đổi', definition: 'Tỷ lệ khách hàng thực sự mua hàng', formula: 'orders / visits × 100', status: 'active' },
-  { id: '4', term: 'Giá trị đơn hàng trung bình', field: 'orders.aov', synonyms: 'AOV, average order value, GTTB', definition: 'Giá trị trung bình mỗi đơn hàng', formula: 'total_revenue / total_orders', status: 'active' },
-  { id: '5', term: 'Hàng tồn kho', field: 'inventory.stock_qty', synonyms: 'stock, inventory, tồn kho', definition: 'Số lượng sản phẩm còn trong kho', formula: null, status: 'active' },
-  { id: '6', term: 'Ngày quay vòng tồn kho', field: 'inventory.days_on_hand', synonyms: 'inventory turnover, vòng quay hàng tồn', definition: 'Số ngày trung bình để bán hết hàng tồn kho', formula: 'avg_inventory / daily_sales', status: 'draft' },
+  { id: '1', term: 'Revenue', field: 'sales.revenue', synonyms: 'sales amount, total sales, income', definition: 'Total value of completed sales', formula: 'quantity × unit_price', status: 'active' },
+  { id: '2', term: 'Gross Profit', field: 'sales.gross_profit', synonyms: 'gross margin, gross income', definition: 'Revenue minus cost of goods sold', formula: 'revenue - cost_of_goods', status: 'active' },
+  { id: '3', term: 'Conversion Rate', field: 'analytics.conversion_rate', synonyms: 'CVR, purchase rate', definition: 'Percentage of visitors who make a purchase', formula: 'orders / visits × 100', status: 'active' },
+  { id: '4', term: 'Average Order Value', field: 'orders.aov', synonyms: 'AOV, average basket value', definition: 'Average value per order', formula: 'total_revenue / total_orders', status: 'active' },
+  { id: '5', term: 'Inventory', field: 'inventory.stock_qty', synonyms: 'stock, stock on hand', definition: 'Number of product units left in stock', formula: null, status: 'active' },
+  { id: '6', term: 'Days Inventory on Hand', field: 'inventory.days_on_hand', synonyms: 'days on hand, DOH', definition: 'Average number of days to sell through inventory', formula: 'avg_inventory / daily_sales', status: 'draft' },
 ];
 
 export const aiUsageData = [
@@ -135,7 +135,7 @@ export const dataSources = [
     port: 5432,
     database: 'maventoys_retail',
     status: 'connected',
-    lastSync: '2 phút trước',
+    lastSync: '2 minutes ago',
     tables: 12,
     size: '1.4 GB',
   },
@@ -147,7 +147,7 @@ export const dataSources = [
     port: 5432,
     database: 'analytics_dw',
     status: 'connected',
-    lastSync: '15 phút trước',
+    lastSync: '15 minutes ago',
     tables: 28,
     size: '8.2 GB',
   },
@@ -159,7 +159,7 @@ export const dataSources = [
     port: 3306,
     database: 'hr_system',
     status: 'error',
-    lastSync: '3 giờ trước',
+    lastSync: '3 hours ago',
     tables: 18,
     size: '420 MB',
   },

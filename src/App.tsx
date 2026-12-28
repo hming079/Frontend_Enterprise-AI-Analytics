@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { ArrowLeft, BarChart3, Lock } from 'lucide-react';
 import { aiUsageData, type UserRole } from './data/mock';
 import { clearToken, getCurrentUser, getStoredToken, storeToken, type CurrentUser, type LoginResponse } from './lib/api';
 
@@ -11,21 +12,21 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 
 // Business User pages
-import DashboardPage from './pages/DashboardPage';
-import AIQueryPage from './pages/AIQueryPage';
-import KnowledgePage from './pages/KnowledgePage';
-import QueryHistoryPage from './pages/QueryHistoryPage';
-import SavedChartsPage from './pages/SavedChartsPage';
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const AIQueryPage = lazy(() => import('./pages/AIQueryPage'));
+const KnowledgePage = lazy(() => import('./pages/KnowledgePage'));
+const QueryHistoryPage = lazy(() => import('./pages/QueryHistoryPage'));
+const SavedChartsPage = lazy(() => import('./pages/SavedChartsPage'));
 
 // Admin pages
-import AdminDashboard from './pages/admin/AdminDashboard';
-import UserManagement from './pages/admin/UserManagement';
-import DataSources from './pages/admin/DataSources';
-import SchemaMetadata from './pages/admin/SchemaMetadata';
-import KnowledgeBase from './pages/admin/KnowledgeBase';
-import BusinessGlossary from './pages/admin/BusinessGlossary';
-import AIUsage from './pages/admin/AIUsage';
-import SystemSettings from './pages/admin/SystemSettings';
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const UserManagement = lazy(() => import('./pages/admin/UserManagement'));
+const DataSources = lazy(() => import('./pages/admin/DataSources'));
+const SchemaMetadata = lazy(() => import('./pages/admin/SchemaMetadata'));
+const KnowledgeBase = lazy(() => import('./pages/admin/KnowledgeBase'));
+const BusinessGlossary = lazy(() => import('./pages/admin/BusinessGlossary'));
+const AIUsage = lazy(() => import('./pages/admin/AIUsage'));
+const SystemSettings = lazy(() => import('./pages/admin/SystemSettings'));
 
 type AuthPage = 'login' | 'register' | 'forgot';
 
@@ -57,7 +58,7 @@ function AccessDenied() {
   return (
     <div className="flex flex-col items-center justify-center h-full py-20">
       <div className="w-16 h-16 rounded-2xl bg-red-50 flex items-center justify-center mb-4">
-        <span className="text-2xl">🔒</span>
+        <Lock size={28} className="text-red-600" />
       </div>
       <h3 className="text-lg font-700 text-slate-900 mb-2">Access Restricted</h3>
       <p className="text-sm text-slate-500 text-center max-w-xs">You do not have permission to access this section. Contact your administrator for access.</p>
@@ -67,11 +68,11 @@ function AccessDenied() {
 
 function SharedDashboardsPage() {
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       <h2 className="text-xl font-700 text-slate-900 mb-2">Shared Dashboards</h2>
       <p className="text-sm text-slate-500 mb-6">Dashboards shared with your team.</p>
       <div className="flex flex-col items-center justify-center py-16 text-center bg-white rounded-xl border border-slate-200">
-        <div className="text-4xl mb-4">📊</div>
+        <BarChart3 size={36} className="text-slate-400 mb-4" />
         <p className="text-sm text-slate-500">No shared dashboards yet. Pin charts to share with your team.</p>
       </div>
     </div>
@@ -83,7 +84,7 @@ function StatsPage() {
   const totalLlmCost = aiUsageData.reduce((total, day) => total + day.cost, 0);
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       <h2 className="text-xl font-700 text-slate-900 mb-2">System Statistics</h2>
       <p className="text-sm text-slate-500 mb-6">Platform-wide performance metrics and analytics.</p>
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -115,6 +116,7 @@ export default function App() {
   const [currentPage, setCurrentPage] = useState('dashboard');
   const [userRole, setUserRole] = useState<UserRole>('user');
   const [userName, setUserName] = useState('User');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const applyUser = (user: CurrentUser) => {
@@ -168,20 +170,28 @@ export default function App() {
 
   const handleNavigate = (page: string) => {
     setCurrentPage(page);
+    setMobileNavOpen(false);
   };
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileNavOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileNavOpen]);
 
   // Unauthenticated
   if (!isAuthenticated) {
-    if (authChecking) return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Checking session...</div>;
+    if (authChecking) return <div className="min-h-dvh flex items-center justify-center text-sm text-slate-500">Checking session...</div>;
     if (authPage === 'register') return <RegisterPage onBack={() => setAuthPage('login')} />;
     if (authPage === 'forgot') return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-8">
+      <div className="min-h-dvh bg-slate-50 flex items-center justify-center p-8">
         <div className="w-full max-w-sm text-center">
-          <h2 className="text-2xl font-700 text-slate-900 mb-2">Quên mật khẩu</h2>
-          <p className="text-sm text-slate-500 mb-6">Nhập email để nhận liên kết đặt lại mật khẩu.</p>
-          <input type="email" placeholder="you@company.com" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
-          <button className="w-full py-2.5 bg-indigo-600 text-white text-sm font-500 rounded-lg hover:bg-indigo-700 mb-3">Gửi email</button>
-          <button onClick={() => setAuthPage('login')} className="text-xs text-indigo-600 hover:text-indigo-700">← Quay lại đăng nhập</button>
+          <h1 className="text-2xl font-700 text-slate-900 mb-2">Forgot password</h1>
+          <p className="text-sm text-slate-500 mb-6">Enter your email to receive a password reset link.</p>
+          <input aria-label="Email" type="email" placeholder="you@company.com" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+          <button className="w-full py-2.5 bg-primary-600 text-white text-sm font-500 rounded-lg hover:bg-primary-700 mb-3">Send email</button>
+          <button onClick={() => setAuthPage('login')} className="inline-flex items-center gap-1.5 text-xs text-primary-600 hover:text-primary-700"><ArrowLeft size={13} />Back to sign in</button>
         </div>
       </div>
     );
@@ -211,14 +221,14 @@ export default function App() {
       case 'knowledge': return <KnowledgePage />;
       // Business tools
       case 'saved': return <SavedChartsPage />;
-      case 'kb-manage': return <KnowledgeBase />;
+      case 'kb-manage': return <KnowledgeBase user={currentUser} />;
       case 'glossary': return <BusinessGlossary />;
       // Admin
       case 'admin': return <AdminDashboard />;
       case 'users': return <UserManagement />;
       case 'data-sources': return <DataSources />;
       case 'schema': return <SchemaMetadata />;
-      case 'kb-admin': return <KnowledgeBase />;
+      case 'kb-admin': return <KnowledgeBase user={currentUser} />;
       case 'audit': return <QueryHistoryPage />;
       case 'ai-usage': return <AIUsage />;
       case 'stats': return <StatsPage />;
@@ -231,11 +241,16 @@ export default function App() {
   const isFullHeight = ['knowledge', 'query'].includes(currentPage);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
+    <div className="flex h-dvh overflow-hidden bg-slate-50">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-white focus:rounded-lg focus:shadow-lg text-sm font-600 text-primary-700">
+        Skip to main content
+      </a>
+      {mobileNavOpen && <div aria-hidden="true" onClick={() => setMobileNavOpen(false)} className="lg:hidden fixed inset-0 z-30 bg-slate-900/50" />}
       <Sidebar
         currentPage={currentPage}
         onNavigate={handleNavigate}
         collapsed={sidebarCollapsed}
+        mobileOpen={mobileNavOpen}
         onToggleCollapse={() => setSidebarCollapsed(c => !c)}
         userRole={userRole}
         userName={userName}
@@ -244,12 +259,14 @@ export default function App() {
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Topbar
+          onOpenMenu={() => setMobileNavOpen(true)}
           title={pageConfig.title}
           subtitle={pageConfig.subtitle}
           showActions={pageConfig.showActions}
         />
 
-        <main className={`flex-1 ${isFullHeight ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'}`}>
+        <main id="main" tabIndex={-1} className={`flex-1 ${isFullHeight ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'}`}>
+          <Suspense fallback={<p role="status" className="p-6 text-sm text-slate-500">Loading...</p>}>
           {isFullHeight ? (
             <div className="flex-1 overflow-hidden">
               {renderPage()}
@@ -257,6 +274,7 @@ export default function App() {
           ) : (
             renderPage()
           )}
+          </Suspense>
         </main>
       </div>
     </div>

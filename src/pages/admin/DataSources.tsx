@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Modal from '../../components/Modal';
 import { Database, Plus, RefreshCw, Edit, Trash2, CheckCircle, XCircle, Clock, X, TestTube, Eye, PowerOff, Save } from 'lucide-react';
 import { dataSources as initialDataSources } from '../../data/mock';
 
@@ -82,15 +83,15 @@ export default function DataSources() {
   };
 
   return (
-    <div className="p-6 animate-fade-in space-y-6 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between">
+    <div className="p-4 md:p-6 animate-fade-in space-y-6 max-w-7xl mx-auto">
+      <div className="flex flex-wrap gap-3 items-center justify-between">
         <div>
           <h2 className="text-xl font-700 text-slate-900">Data Sources</h2>
           <p className="text-sm text-slate-500 mt-0.5">Manage database connections and synchronization settings.</p>
         </div>
         <button
           onClick={handleOpenAdd}
-          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-600 rounded-lg transition-colors"
+          className="flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-600 rounded-lg transition-colors"
         >
           <Plus size={14} />Add Data Source
         </button>
@@ -102,21 +103,21 @@ export default function DataSources() {
           <div key={ds.id} className="bg-white rounded-xl border border-slate-200 p-5 hover:border-slate-300 hover:shadow-sm transition-all flex flex-col">
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-3">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${ds.status === 'connected' ? 'bg-indigo-50' : 'bg-slate-100'}`}>
-                  <Database size={20} className={ds.status === 'connected' ? 'text-indigo-600' : 'text-slate-400'} />
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${ds.status === 'connected' ? 'bg-primary-50' : 'bg-slate-100'}`}>
+                  <Database size={20} className={ds.status === 'connected' ? 'text-primary-600' : 'text-slate-500'} />
                 </div>
                 <div>
                   <h3 className="text-sm font-600 text-slate-900">{ds.name}</h3>
-                  <span className="text-[10px] font-500 px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded mt-1 inline-block">{ds.type}</span>
+                  <span className="text-xs font-500 px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded mt-1 inline-block">{ds.type}</span>
                 </div>
               </div>
               <div className="flex items-center gap-1">
                 {ds.status === 'connected' ? (
-                  <span className="flex items-center gap-1 text-[10px] font-600 text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                  <span className="flex items-center gap-1 text-xs font-600 text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />Connected
                   </span>
                 ) : (
-                  <span className="flex items-center gap-1 text-[10px] font-600 text-red-700 bg-red-100 px-2 py-0.5 rounded-full">
+                  <span className="flex items-center gap-1 text-xs font-600 text-red-700 bg-red-100 px-2 py-0.5 rounded-full">
                     <span className="w-1.5 h-1.5 rounded-full bg-red-500" />Disconnected
                   </span>
                 )}
@@ -142,28 +143,28 @@ export default function DataSources() {
               </div>
               <div className="flex justify-between items-center">
                 <span>Last Sync</span>
-                <span className={`flex items-center gap-1 ${ds.status === 'connected' ? 'text-emerald-600' : 'text-slate-400'}`}>
+                <span className={`flex items-center gap-1 ${ds.status === 'connected' ? 'text-emerald-700' : 'text-slate-500'}`}>
                   <Clock size={10} />{ds.lastSync}
                 </span>
               </div>
             </div>
 
             <div className="flex items-center gap-2 pt-3 border-t border-slate-100 flex-wrap">
-              <button className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-500">
+              <button className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-500">
                 <Eye size={11} />View
               </button>
-              <button className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-500">
+              <button className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-500">
                 <RefreshCw size={11} />Sync
               </button>
               <button
                 onClick={() => handleOpenEdit(ds)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] border border-indigo-100 bg-indigo-50 rounded-lg hover:bg-indigo-100 text-indigo-700 font-600"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs border border-primary-100 bg-primary-50 rounded-lg hover:bg-primary-100 text-primary-700 font-600"
               >
                 <Edit size={11} />Edit
               </button>
-              <button
+              <button aria-label="Delete"
                 onClick={() => setSources(sources.filter(s => s.id !== ds.id))}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] border border-red-100 rounded-lg hover:bg-red-50 text-red-500 font-500 ml-auto"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs border border-red-100 rounded-lg hover:bg-red-50 text-red-600 font-500 ml-auto"
               >
                 <Trash2 size={11} />
               </button>
@@ -174,9 +175,9 @@ export default function DataSources() {
         {/* Add Placeholder */}
         <button
           onClick={handleOpenAdd}
-          className="bg-white rounded-xl border border-dashed border-slate-300 p-5 hover:border-indigo-300 hover:bg-indigo-50/50 transition-all flex flex-col items-center justify-center gap-2 min-h-[200px] text-slate-400 hover:text-indigo-600 group"
+          className="bg-white rounded-xl border border-dashed border-slate-300 p-5 hover:border-primary-300 hover:bg-primary-50/50 transition-all flex flex-col items-center justify-center gap-2 min-h-[200px] text-slate-500 hover:text-primary-600 group"
         >
-          <div className="w-10 h-10 rounded-xl bg-slate-100 group-hover:bg-indigo-100 flex items-center justify-center transition-colors">
+          <div className="w-10 h-10 rounded-xl bg-slate-100 group-hover:bg-primary-100 flex items-center justify-center transition-colors">
             <Plus size={20} />
           </div>
           <span className="text-xs font-500">Add Data Source</span>
@@ -185,37 +186,36 @@ export default function DataSources() {
 
       {/* Add / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg animate-slide-down">
+        <Modal labelledBy="data-source-title" className="max-w-lg" onClose={() => setIsModalOpen(false)}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center">
-                  <Database size={16} className="text-indigo-600" />
+                <div className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center">
+                  <Database size={16} className="text-primary-600" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-600 text-slate-900">
+                  <h3 id="data-source-title" className="text-base font-600 text-slate-900">
                     {modalMode === 'add' ? 'Add Data Source' : 'Edit Data Source'}
                   </h3>
-                  <p className="text-[10px] text-slate-500">{modalMode === 'add' ? 'Connect a new database' : 'Update connection settings'}</p>
+                  <p className="text-xs text-slate-500">{modalMode === 'add' ? 'Connect a new database' : 'Update connection settings'}</p>
                 </div>
               </div>
-              <button onClick={() => setIsModalOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400">
+              <button aria-label="Close" onClick={() => setIsModalOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
                 <X size={16} />
               </button>
             </div>
 
-            <div className="p-6 space-y-4">
+            <div className="p-4 md:p-6 space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="col-span-2">
-                  <label className="block text-xs font-500 text-slate-700 mb-1.5">Connection Name</label>
-                  <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Production Retail DB" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                  <label htmlFor="datasources-connection-name" className="block text-xs font-500 text-slate-700 mb-1.5">Connection Name</label>
+                  <input id="datasources-connection-name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Production Retail DB" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-xs font-500 text-slate-700 mb-1.5">Database Type</label>
-                  <select
+                  <label htmlFor="datasources-database-type" className="block text-xs font-500 text-slate-700 mb-1.5">Database Type</label>
+                  <select id="datasources-database-type"
                     value={form.type}
                     onChange={e => setForm(f => ({ ...f, type: e.target.value }))}
-                    className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
+                    className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40 cursor-pointer"
                   >
                     <option>PostgreSQL</option>
                     <option>MySQL</option>
@@ -225,30 +225,30 @@ export default function DataSources() {
                   </select>
                 </div>
                 <div className="col-span-2 sm:col-span-1">
-                  <label className="block text-xs font-500 text-slate-700 mb-1.5">Host</label>
-                  <input value={form.host} onChange={e => setForm(f => ({ ...f, host: e.target.value }))} placeholder="db.example.com" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                  <label htmlFor="datasources-host" className="block text-xs font-500 text-slate-700 mb-1.5">Host</label>
+                  <input id="datasources-host" value={form.host} onChange={e => setForm(f => ({ ...f, host: e.target.value }))} placeholder="db.example.com" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
                 </div>
                 <div className="col-span-2 sm:col-span-1">
-                  <label className="block text-xs font-500 text-slate-700 mb-1.5">Port</label>
-                  <input value={form.port} onChange={e => setForm(f => ({ ...f, port: e.target.value }))} placeholder="5432" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                  <label htmlFor="datasources-port" className="block text-xs font-500 text-slate-700 mb-1.5">Port</label>
+                  <input id="datasources-port" value={form.port} onChange={e => setForm(f => ({ ...f, port: e.target.value }))} placeholder="5432" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-xs font-500 text-slate-700 mb-1.5">Database Name</label>
-                  <input value={form.database} onChange={e => setForm(f => ({ ...f, database: e.target.value }))} placeholder="retail_db" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                  <label htmlFor="datasources-database-name" className="block text-xs font-500 text-slate-700 mb-1.5">Database Name</label>
+                  <input id="datasources-database-name" value={form.database} onChange={e => setForm(f => ({ ...f, database: e.target.value }))} placeholder="retail_db" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
                 </div>
                 <div className="col-span-2 sm:col-span-1">
-                  <label className="block text-xs font-500 text-slate-700 mb-1.5">Username</label>
-                  <input value={form.username} onChange={e => setForm(f => ({ ...f, username: e.target.value }))} placeholder="db_user" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                  <label htmlFor="datasources-username" className="block text-xs font-500 text-slate-700 mb-1.5">Username</label>
+                  <input id="datasources-username" value={form.username} onChange={e => setForm(f => ({ ...f, username: e.target.value }))} placeholder="db_user" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
                 </div>
                 <div className="col-span-2 sm:col-span-1">
-                  <label className="block text-xs font-500 text-slate-700 mb-1.5">Password</label>
-                  <input type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} placeholder="••••••••" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                  <label htmlFor="datasources-password" className="block text-xs font-500 text-slate-700 mb-1.5">Password</label>
+                  <input id="datasources-password" type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} placeholder="••••••••" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
                 </div>
               </div>
 
               {testResult === 'success' && (
                 <div className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
-                  <CheckCircle size={14} className="text-emerald-600" />
+                  <CheckCircle size={14} className="text-emerald-700" />
                   <span className="text-xs text-emerald-700 font-500">Connection successful! Database is accessible.</span>
                 </div>
               )}
@@ -265,13 +265,13 @@ export default function DataSources() {
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-600 text-slate-700">Current Status:</span>
                     {form.status === 'connected' ? (
-                      <span className="flex items-center gap-1 text-[10px] font-600 text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">Connected</span>
+                      <span className="flex items-center gap-1 text-xs font-600 text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">Connected</span>
                     ) : (
-                      <span className="flex items-center gap-1 text-[10px] font-600 text-red-700 bg-red-100 px-2 py-0.5 rounded-full">Disconnected</span>
+                      <span className="flex items-center gap-1 text-xs font-600 text-red-700 bg-red-100 px-2 py-0.5 rounded-full">Disconnected</span>
                     )}
                   </div>
                   {form.status === 'connected' && (
-                    <button onClick={handleDisconnect} className="flex items-center gap-1 text-[11px] font-600 text-red-600 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded transition-colors">
+                    <button onClick={handleDisconnect} className="flex items-center gap-1 text-xs font-600 text-red-600 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded transition-colors">
                       <PowerOff size={12} /> Disconnect
                     </button>
                   )}
@@ -290,14 +290,13 @@ export default function DataSources() {
               </button>
               <button
                 onClick={handleSave}
-                className="ml-auto flex items-center gap-2 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-600 rounded-lg transition-colors shadow-sm"
+                className="ml-auto flex items-center gap-2 px-5 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-600 rounded-lg transition-colors shadow-sm"
               >
                 <Save size={13} />
                 {modalMode === 'add' ? 'Save & Connect' : 'Save Changes'}
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

@@ -95,7 +95,7 @@ function classifyHttpError(status: number, rawBody: unknown): QueryApiError {
             status,
             kind: 'unauthorized',
             code: code ?? 'UNAUTHORIZED',
-            message: message || 'Phiên đăng nhập hết hạn hoặc thiếu Bearer token (401).',
+            message: message || 'Your session has expired or the Bearer token is missing (401).',
         };
     }
     if (status === 403) {
@@ -103,7 +103,7 @@ function classifyHttpError(status: number, rawBody: unknown): QueryApiError {
             status,
             kind: 'forbidden',
             code: code ?? 'FORBIDDEN',
-            message: message || 'Bạn không có quyền truy cập dữ liệu hoặc phạm vi chi nhánh này (403).',
+            message: message || 'You do not have permission to access this data or store scope (403).',
         };
     }
     if (status === 422) {
@@ -111,7 +111,7 @@ function classifyHttpError(status: number, rawBody: unknown): QueryApiError {
             status,
             kind: 'validation',
             code: code ?? 'UNPROCESSABLE_ENTITY',
-            message: message || 'Câu hỏi hoặc tham số truy vấn không hợp lệ (422).',
+            message: message || 'The question or query parameters are invalid (422).',
         };
     }
     if (status === 502 || status === 503 || status === 504) {
@@ -121,14 +121,14 @@ function classifyHttpError(status: number, rawBody: unknown): QueryApiError {
             code: code ?? `HTTP_${status}`,
             message:
                 message ||
-                `Hệ thống xử lý truy vấn/LLM/CSDL đang gặp sự cố (${status}). Vui lòng thử lại.`,
+                `The query, LLM or database service is having a problem (${status}). Please try again.`,
         };
     }
     return {
         status,
         kind: 'upstream',
         code: code ?? `HTTP_${status}`,
-        message: message || `Yêu cầu thất bại với mã lỗi ${status}.`,
+        message: message || `Request failed with status ${status}.`,
     };
 }
 
@@ -165,7 +165,7 @@ export function useTextToSqlQuery(options: UseTextToSqlQueryOptions) {
                     status: 422,
                     kind: 'validation',
                     code: 'EMPTY_QUESTION',
-                    message: 'Vui lòng nhập câu hỏi trước khi phân tích.',
+                    message: 'Please enter a question before analyzing.',
                 };
                 setError(validationErr);
                 setStage('error');
@@ -251,7 +251,7 @@ export function useTextToSqlQuery(options: UseTextToSqlQueryOptions) {
                     const abortedErr: QueryApiError = {
                         status: null,
                         kind: 'aborted',
-                        message: 'Truy vấn đã bị hủy.',
+                        message: 'The query was cancelled.',
                     };
                     setError(abortedErr);
                     setStage('idle');
@@ -260,7 +260,7 @@ export function useTextToSqlQuery(options: UseTextToSqlQueryOptions) {
                 const netErr: QueryApiError = {
                     status: null,
                     kind: 'network',
-                    message: 'Không thể kết nối tới máy chủ Text-to-SQL. Kiểm tra mạng hoặc CORS/proxy.',
+                    message: 'Could not connect to the Text-to-SQL server. Check your network or the CORS/proxy settings.',
                 };
                 setError(netErr);
                 setStage('error');
