@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Brain, ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import Brand from '../components/Brand';
 
 interface RegisterPageProps {
   onBack: () => void;
@@ -11,14 +12,8 @@ export default function RegisterPage({ onBack }: RegisterPageProps) {
   return (
     <div className="min-h-dvh bg-slate-50 flex items-center justify-center p-8">
       <div className="w-full max-w-sm">
-        <div className="flex items-center gap-3 mb-8">
-          <div className="w-10 h-10 rounded-xl bg-primary-600 flex items-center justify-center">
-            <Brain size={20} className="text-white" />
-          </div>
-          <div>
-            <div className="text-lg font-700 text-slate-900">Enterprise AI</div>
-            <div className="text-xs text-slate-500">Analytics Platform</div>
-          </div>
+        <div className="mb-8">
+          <Brand size="lg" />
         </div>
 
         <h1 className="text-2xl font-700 text-slate-900 mb-1">Create an account</h1>

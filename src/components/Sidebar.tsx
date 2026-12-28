@@ -3,6 +3,7 @@ import {
   Users, Database, GitBranch, BarChart3, ScrollText,
   ChevronLeft, ChevronRight, LogOut, Settings, Shield
 } from 'lucide-react';
+import Brand from './Brand';
 import type { UserRole } from '../data/mock';
 
 interface NavItem {
@@ -91,16 +92,10 @@ export default function Sidebar({
       style={{ width: collapsed ? 64 : 240 }}
     >
       {/* Logo */}
-      <div className="flex items-center h-14 px-4 border-b border-slate-200 flex-shrink-0 gap-2.5">
-        <div className="w-7 h-7 rounded-lg bg-primary-600 flex items-center justify-center flex-shrink-0">
-          <Brain size={14} className="text-white" />
+      <div className={`flex items-center h-14 border-b border-slate-200 flex-shrink-0 ${collapsed ? 'px-1.5 gap-0.5' : 'px-4 gap-2'}`}>
+        <div className="flex-1 min-w-0">
+          <Brand markOnly={collapsed} />
         </div>
-        {!collapsed && (
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-700 text-slate-900 leading-none">Enterprise AI</div>
-            <div className="text-xs text-slate-500 mt-0.5">Analytics Platform</div>
-          </div>
-        )}
         <button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           onClick={onToggleCollapse}
           className="max-lg:hidden flex-shrink-0 p-1 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-600"

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Brain, Eye, EyeOff, ArrowRight, Shield } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight, Shield } from 'lucide-react';
+import Brand, { BRAND_NAME, BRAND_SHORT } from '../components/Brand';
 import { checkApiHealth, login, type LoginResponse } from '../lib/api';
 
 interface LoginPageProps {
@@ -42,18 +43,12 @@ export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
         <div className="w-full max-w-sm">
           {/* Logo */}
           <div className="mb-8">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-xl bg-primary-600 flex items-center justify-center">
-                <Brain size={20} className="text-white" />
-              </div>
-              <div>
-                <div className="text-lg font-700 text-slate-900">Enterprise AI</div>
-                <div className="text-xs text-slate-500">Analytics Platform</div>
-              </div>
+            <div className="mb-6">
+              <Brand size="lg" />
             </div>
             <h1 className="text-2xl font-700 text-slate-900">Sign in</h1>
             <p role="status" className={`text-xs mt-2 ${apiReady ? 'text-emerald-700' : 'text-amber-700'}`}>API: {apiReady === null ? 'Checking...' : apiReady ? 'Connected' : 'Unavailable'}</p>
-            <p className="text-sm text-slate-500 mt-1">Enterprise data analytics and knowledge search platform</p>
+            <p className="text-sm text-slate-500 mt-1">Retail data analytics and knowledge search platform</p>
           </div>
 
           {/* Form */}
@@ -161,7 +156,7 @@ export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
           </div>
         </div>
         <div className="relative">
-          <div className="text-xs text-primary-200">© 2026 Enterprise AI Analytics — Academic Prototype</div>
+          <div className="text-xs text-primary-200">© 2026 {BRAND_SHORT} - {BRAND_NAME} — Academic Prototype</div>
         </div>
       </div>
     </div>
