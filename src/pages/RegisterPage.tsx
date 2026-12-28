@@ -21,16 +21,16 @@ export default function RegisterPage({ onBack }: RegisterPageProps) {
           </div>
         </div>
 
-        <h2 className="text-2xl font-700 text-slate-900 mb-1">Đăng ký tài khoản</h2>
-        <p className="text-sm text-slate-500 mb-6">Tạo tài khoản mới để truy cập hệ thống</p>
+        <h2 className="text-2xl font-700 text-slate-900 mb-1">Create an account</h2>
+        <p className="text-sm text-slate-500 mb-6">Create a new account to access the system</p>
 
         <div className="space-y-4">
           {[
-            { key: 'name', label: 'Họ và tên', placeholder: 'Nguyễn Văn A' },
-            { key: 'email', label: 'Email công ty', placeholder: 'you@company.com' },
-            { key: 'department', label: 'Phòng ban', placeholder: 'Sales, Operations, HR...' },
-            { key: 'password', label: 'Mật khẩu', placeholder: '••••••••', type: 'password' },
-            { key: 'confirm', label: 'Xác nhận mật khẩu', placeholder: '••••••••', type: 'password' },
+            { key: 'name', label: 'Full name', placeholder: 'Jane Doe' },
+            { key: 'email', label: 'Work email', placeholder: 'you@company.com' },
+            { key: 'department', label: 'Department', placeholder: 'Sales, Operations, HR...' },
+            { key: 'password', label: 'Password', placeholder: '••••••••', type: 'password' },
+            { key: 'confirm', label: 'Confirm password', placeholder: '••••••••', type: 'password' },
           ].map(field => (
             <div key={field.key}>
               <label className="block text-xs font-500 text-slate-700 mb-1.5">{field.label}</label>
@@ -45,15 +45,15 @@ export default function RegisterPage({ onBack }: RegisterPageProps) {
           ))}
 
           <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
-            Đăng ký chưa khả dụng. Tài khoản cần được tạo trong hệ thống quản lý người dùng.
+            Registration is not available yet. Accounts must be created in the user management system.
           </p>
 
           <button disabled className="w-full flex items-center justify-center gap-2 py-2.5 bg-slate-300 text-white text-sm font-500 rounded-lg cursor-not-allowed">
-            Đăng ký chưa khả dụng
+            Registration unavailable
           </button>
 
           <button onClick={onBack} className="w-full flex items-center justify-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 transition-colors">
-            <ArrowLeft size={13} />Quay lại đăng nhập
+            <ArrowLeft size={13} />Back to sign in
           </button>
         </div>
       </div>

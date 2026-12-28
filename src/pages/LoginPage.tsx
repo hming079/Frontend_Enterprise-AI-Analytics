@@ -51,9 +51,9 @@ export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
                 <div className="text-xs text-slate-400">Analytics Platform</div>
               </div>
             </div>
-            <h2 className="text-2xl font-700 text-slate-900">Đăng nhập</h2>
+            <h2 className="text-2xl font-700 text-slate-900">Sign in</h2>
             <p className={`text-xs mt-2 ${apiReady ? 'text-emerald-600' : 'text-amber-600'}`}>API: {apiReady === null ? 'Checking...' : apiReady ? 'Connected' : 'Unavailable'}</p>
-            <p className="text-sm text-slate-500 mt-1">Nền tảng Phân tích dữ liệu và Tra cứu tri thức doanh nghiệp</p>
+            <p className="text-sm text-slate-500 mt-1">Enterprise data analytics and knowledge search platform</p>
           </div>
 
           {/* Form */}
@@ -69,7 +69,7 @@ export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
               />
             </div>
             <div>
-              <label className="block text-xs font-500 text-slate-700 mb-1.5">Mật khẩu</label>
+              <label className="block text-xs font-500 text-slate-700 mb-1.5">Password</label>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
@@ -97,14 +97,14 @@ export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
             <div className="flex items-center justify-between">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-                <span className="text-xs text-slate-600">Ghi nhớ đăng nhập</span>
+                <span className="text-xs text-slate-600">Remember me</span>
               </label>
               <button
                 type="button"
                 onClick={() => onNavigate('forgot')}
                 className="text-xs text-indigo-600 hover:text-indigo-700 font-500"
               >
-                Quên mật khẩu?
+                Forgot password?
               </button>
             </div>
 
@@ -116,15 +116,15 @@ export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
               {loading ? (
                 <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
               ) : (
-                <>Đăng nhập <ArrowRight size={14} /></>
+                <>Sign in <ArrowRight size={14} /></>
               )}
             </button>
           </form>
 
           <p className="mt-6 text-center text-xs text-slate-500">
-            Chưa có tài khoản?{' '}
+            Don't have an account?{' '}
             <button onClick={() => onNavigate('register')} className="text-indigo-600 hover:text-indigo-700 font-500">
-              Đăng ký
+              Sign up
             </button>
           </p>
         </div>
@@ -144,13 +144,13 @@ export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
         </div>
         <div className="relative">
           <h3 className="text-2xl font-700 text-white mb-4 leading-tight">
-            Phân tích dữ liệu bán lẻ với AI tự nhiên
+            Analyze retail data with natural language AI
           </h3>
           <p className="text-sm text-indigo-200 mb-8 leading-relaxed">
-            Đặt câu hỏi bằng tiếng Việt, hệ thống tự động tạo SQL, thực thi trên cơ sở dữ liệu và trực quan hóa kết quả.
+            Ask a question in plain language. The system generates the SQL, runs it on the database and visualizes the results.
           </p>
           <div className="space-y-3">
-            {['Text-to-SQL với tự sửa lỗi AI', 'Enterprise RAG Knowledge Search', 'RBAC phân quyền theo vai trò', 'Giám sát AI Usage & Audit Log'].map(f => (
+            {['Text-to-SQL with AI self-correction', 'Enterprise RAG Knowledge Search', 'Role-based access control (RBAC)', 'AI Usage & Audit Log monitoring'].map(f => (
               <div key={f} className="flex items-center gap-2.5">
                 <div className="w-5 h-5 rounded-full bg-indigo-500 flex items-center justify-center flex-shrink-0">
                   <div className="w-1.5 h-1.5 rounded-full bg-white" />

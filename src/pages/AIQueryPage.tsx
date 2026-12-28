@@ -58,12 +58,12 @@ const availableDatabases = [
 ];
 
 const suggestions = [
-  'Doanh thu theo từng cửa hàng trong quý này?',
-  'Top 10 sản phẩm bán chạy nhất tháng này?',
-  'So sánh doanh thu tháng này vs tháng trước?',
-  'Sản phẩm nào có doanh thu giảm mạnh nhất?',
-  'Cửa hàng nào có hiệu suất tốt nhất Q4?',
-  'Tổng doanh thu theo danh mục sản phẩm?',
+  'Revenue by store this quarter?',
+  'Top 10 best-selling products this month?',
+  'Compare revenue this month vs last month?',
+  'Which product had the largest revenue decline?',
+  'Which store performed best in Q4?',
+  'Total revenue by product category?',
 ];
 
 const processSteps: { id: Exclude<ProcessStep, 'idle' | 'done' | 'error'>; label: string; detail: string }[] = [
@@ -161,7 +161,7 @@ function ErrorBanner({ error, onRetry }: { error: QueryApiError; onRetry?: () =>
             onClick={onRetry}
             className="ml-auto px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-500"
           >
-            Thử lại
+            Try again
           </button>
         )}
       </div>
@@ -209,7 +209,7 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 flex-shrink-0">
           <div>
             <p className="text-xs font-600 text-slate-900">Session History</p>
-            <p className="text-[10px] text-slate-400">Các truy vấn thật trong phiên</p>
+            <p className="text-[10px] text-slate-400">Queries run in this session</p>
           </div>
           <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600">
             <X size={14} />
@@ -222,7 +222,7 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Tìm trong lịch sử..."
+              placeholder="Search history..."
               className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 placeholder-slate-400"
             />
           </div>
@@ -286,7 +286,7 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
             <div className="flex flex-col items-center justify-center py-10 text-center px-4">
               <Clock size={24} className="text-slate-300 mb-2" />
               <p className="text-xs text-slate-400">
-                {search ? 'Không có truy vấn khớp.' : 'Chưa có truy vấn nào trong phiên.'}
+                {search ? 'No matching queries.' : 'No queries in this session yet.'}
               </p>
             </div>
           )}
@@ -318,7 +318,7 @@ function ProcessingTimeline({
           <XCircle size={16} className="text-red-600 flex-shrink-0" />
         )}
         <span className="text-sm font-500 text-slate-900">
-          {step === 'error' ? 'Truy vấn gặp lỗi' : 'Đang xử lý truy vấn...'}
+          {step === 'error' ? 'Query failed' : 'Processing query...'}
         </span>
         <span className="ml-auto text-xs text-slate-400 truncate max-w-xs hidden md:block">"{question}"</span>
       </div>
@@ -366,7 +366,7 @@ function DynamicChart({ session, choice }: { session: Session; choice: ChartChoi
   if (!rows.length || !columns.length) {
     return (
       <div className="py-10 text-center text-xs text-slate-400">
-        Không có dữ liệu để vẽ biểu đồ.
+        No data to chart.
       </div>
     );
   }
@@ -413,7 +413,7 @@ function DynamicChart({ session, choice }: { session: Session; choice: ChartChoi
   if (!yAxes.length || effectiveType === 'table') {
     return (
       <div className="py-6 text-center text-xs text-slate-500">
-        Kết quả dạng bảng ({rows.length} dòng) — chuyển sang tab <strong>Table</strong> để xem chi tiết.
+        Tabular result ({rows.length} rows). Switch to the <strong>Table</strong> tab for details.
       </div>
     );
   }
@@ -548,7 +548,7 @@ function QueryResult({
       {session.reviewReason === 'Access denied' && (
         <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
           <AlertTriangle size={14} className="text-amber-600 flex-shrink-0" />
-          <span>Kết quả đã được lọc theo phạm vi quyền (RBAC) của tài khoản hiện tại.</span>
+          <span>Results are filtered by the current account's access scope (RBAC).</span>
         </div>
       )}
 
@@ -556,7 +556,7 @@ function QueryResult({
         <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs">
           <RotateCcw size={13} className="text-amber-600 flex-shrink-0" />
           <span className="font-600 text-amber-700">SQL Self-Correction</span>
-          <span className="text-amber-600">Đã tự sửa {session.correctionHistoryCount} lần trước khi thực thi.</span>
+          <span className="text-amber-600">Self-corrections before execution: {session.correctionHistoryCount}.</span>
         </div>
       )}
 
@@ -577,7 +577,7 @@ function QueryResult({
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Gợi ý biểu đồ: <strong className="text-slate-700">{session.suggestedChartType}</strong>
+              Suggested chart: <strong className="text-slate-700">{session.suggestedChartType}</strong>
               {session.reportTemplate?.chart
                 ? ` · X: ${session.reportTemplate.chart.x_axis} · Y: ${session.reportTemplate.chart.y_axis.join(', ')}`
                 : ''}
@@ -656,7 +656,7 @@ function QueryResult({
               </div>
             ) : (
               <div className="py-10 text-center text-xs text-slate-400">
-                Truy vấn trả về 0 dòng dữ liệu.
+                The query returned 0 rows.
               </div>
             )
           )}
@@ -670,7 +670,7 @@ function QueryResult({
                 </button>
               </div>
               <pre className="px-4 py-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed whitespace-pre">
-                {session.sql || '-- Không có SQL được trả về'}
+                {session.sql || '-- No SQL was returned'}
               </pre>
             </div>
           )}
@@ -743,10 +743,10 @@ function WelcomeState({ onSuggestion }: { onSuggestion: (s: string) => void }) {
       </div>
       <h3 className="text-base font-600 text-slate-900 mb-1">AI Data Analyst</h3>
       <p className="text-sm text-slate-500 mb-6 leading-relaxed">
-        Đặt câu hỏi về dữ liệu bán lẻ — hệ thống gọi trực tiếp <code className="text-xs">POST /api/query</code>, sinh SQL và dựng biểu đồ từ kết quả thật.
+        Ask a question about your retail data. The system calls <code className="text-xs">POST /api/query</code> directly, generates SQL and builds charts from the actual results.
       </p>
       <div className="w-full grid grid-cols-1 gap-2 text-left">
-        <p className="text-[10px] font-600 text-slate-400 uppercase tracking-widest mb-1">Gợi ý câu hỏi</p>
+        <p className="text-[10px] font-600 text-slate-400 uppercase tracking-widest mb-1">Suggested questions</p>
         {suggestions.map(s => (
           <button
             key={s}
@@ -974,7 +974,7 @@ export default function AIQueryPage() {
                     void runQuery(input);
                   }
                 }}
-                placeholder="Bạn muốn phân tích dữ liệu gì? Ví dụ: Doanh thu theo từng chi nhánh trong tháng này..."
+                placeholder="What data would you like to analyze? Example: Revenue by store this month..."
                 rows={2}
                 disabled={isLoading}
                 className="w-full px-4 py-3 pr-28 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 resize-none placeholder-slate-400 disabled:opacity-50 leading-relaxed"
@@ -987,12 +987,12 @@ export default function AIQueryPage() {
                 {isLoading ? (
                   <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
-                  <><Send size={12} />Phân tích</>
+                  <><Send size={12} />Analyze</>
                 )}
               </button>
             </div>
             <p className="text-[10px] text-slate-400 mt-2">
-              Nhấn Enter để gửi · Shift+Enter để xuống dòng · Kết quả SQL được validate và kiểm tra RBAC trước khi thực thi
+              Press Enter to send · Shift+Enter for a new line · SQL is validated and checked against RBAC before execution
             </p>
           </form>
         </div>

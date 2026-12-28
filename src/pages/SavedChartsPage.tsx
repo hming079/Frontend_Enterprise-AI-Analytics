@@ -1,10 +1,10 @@
 import { Star, BarChart3, Pin, Trash2, Share, TrendingUp, Download } from 'lucide-react';
 
 const savedCharts = [
-  { id: '1', title: 'Doanh thu theo cửa hàng Q4', type: 'Bar Chart', query: 'Doanh thu theo từng cửa hàng trong quý gần nhất?', savedAt: 'Nov 25, 2026', pinned: true, source: 'Maven Toys DB' },
-  { id: '2', title: 'Top 10 sản phẩm tháng này', type: 'Table', query: 'Top 10 sản phẩm bán chạy nhất?', savedAt: 'Nov 24, 2026', pinned: false, source: 'Maven Toys DB' },
-  { id: '3', title: 'Xu hướng doanh thu 12 tháng', type: 'Area Chart', query: 'Xu hướng doanh thu theo tháng trong năm nay?', savedAt: 'Nov 22, 2026', pinned: true, source: 'Maven Toys DB' },
-  { id: '4', title: 'Phân bổ danh mục sản phẩm', type: 'Pie Chart', query: 'Tỷ lệ doanh thu theo danh mục sản phẩm?', savedAt: 'Nov 20, 2026', pinned: false, source: 'Maven Toys DB' },
+  { id: '1', title: 'Q4 Revenue by Store', type: 'Bar Chart', query: 'Revenue by store in the most recent quarter?', savedAt: 'Nov 25, 2026', pinned: true, source: 'Maven Toys DB' },
+  { id: '2', title: 'Top 10 Products This Month', type: 'Table', query: 'Top 10 best-selling products?', savedAt: 'Nov 24, 2026', pinned: false, source: 'Maven Toys DB' },
+  { id: '3', title: '12-Month Revenue Trend', type: 'Area Chart', query: 'Monthly revenue trend this year?', savedAt: 'Nov 22, 2026', pinned: true, source: 'Maven Toys DB' },
+  { id: '4', title: 'Product Category Breakdown', type: 'Pie Chart', query: 'Revenue share by product category?', savedAt: 'Nov 20, 2026', pinned: false, source: 'Maven Toys DB' },
 ];
 
 const typeColors: Record<string, string> = {

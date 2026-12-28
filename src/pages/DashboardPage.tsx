@@ -18,10 +18,10 @@ interface DashboardPageProps {
 
 // ─── Danh sách các loại Dashboard (Mock Data) ──────────────────────────────
 const availableDashboards = [
-  { id: 'executive', title: 'Executive Overview', desc: 'Tổng quan doanh thu, đơn hàng và hiệu suất toàn công ty.', icon: LayoutDashboard, color: 'text-indigo-600', bg: 'bg-indigo-50' },
-  { id: 'inventory', title: 'Inventory Health', desc: 'Theo dõi tình trạng kho hàng, mức độ tồn kho và cảnh báo hết hàng.', icon: Box, color: 'text-amber-600', bg: 'bg-amber-50' },
-  { id: 'store-ops', title: 'Store Operations', desc: 'Phân tích hiệu suất theo từng chi nhánh và khu vực địa lý.', icon: Map, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-  { id: 'marketing', title: 'Marketing & Sales', desc: 'Hiệu quả chiến dịch, xu hướng danh mục sản phẩm và top bán chạy.', icon: Activity, color: 'text-violet-600', bg: 'bg-violet-50' },
+  { id: 'executive', title: 'Executive Overview', desc: 'Company-wide overview of revenue, orders and performance.', icon: LayoutDashboard, color: 'text-indigo-600', bg: 'bg-indigo-50' },
+  { id: 'inventory', title: 'Inventory Health', desc: 'Track warehouse status, stock levels and out-of-stock alerts.', icon: Box, color: 'text-amber-600', bg: 'bg-amber-50' },
+  { id: 'store-ops', title: 'Store Operations', desc: 'Analyze performance by store and geographic region.', icon: Map, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+  { id: 'marketing', title: 'Marketing & Sales', desc: 'Campaign performance, product category trends and best sellers.', icon: Activity, color: 'text-violet-600', bg: 'bg-violet-50' },
 ];
 
 const kpiCards = [
@@ -136,7 +136,7 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
       <div className="p-6 space-y-6 animate-fade-in max-w-6xl mx-auto">
         <div>
           <h2 className="text-xl font-700 text-slate-900">{greeting()}, {userName.split(' ').slice(-2).join(' ')} 👋</h2>
-          <p className="text-sm text-slate-500 mt-0.5">Vui lòng chọn một Dashboard bên dưới để xem báo cáo chi tiết.</p>
+          <p className="text-sm text-slate-500 mt-0.5">Select a dashboard below to view its detailed report.</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -178,13 +178,13 @@ export default function DashboardPage({ userName, userRole, onNavigate }: Dashbo
           <button
             onClick={() => setActiveDashboard(null)}
             className="p-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 transition-colors"
-            title="Quay lại danh sách Dashboard"
+            title="Back to dashboard list"
           >
             <ArrowLeft size={16} />
           </button>
           <div>
             <h2 className="text-xl font-700 text-slate-900">{currentDbInfo?.title || 'Dashboard'}</h2>
-            <p className="text-sm text-slate-500 mt-0.5">Dữ liệu được cập nhật tự động cho kỳ báo cáo hiện tại.</p>
+            <p className="text-sm text-slate-500 mt-0.5">Data updates automatically for the current reporting period.</p>
           </div>
         </div>
 

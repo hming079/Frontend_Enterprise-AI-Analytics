@@ -1,0 +1,142 @@
+import { apiFetch } from './api'
+
+export type RagMode = 'graph_rag' | 'hybrid_rag'
+export type Feedback = 'HELPFUL' | 'UNHELPFUL'
+
+export type Citation = {
+  citation_id: number
+  document_id: number | null
+  document_name: string
+  page_number: number
+  chunk_id: string
+  matched_text: string
+}
+
+export type AnswerDetails = {
+  rag_mode: string
+  graph_nodes_traversed: number
+  citations: Citation[]
+  max_similarity: number
+  is_fallback: boolean
+  model: string
+  latency_ms: number
+}
+
+export type RagAnswer = AnswerDetails & {
+  answer: string
+  history_id: number | null
+  conversation_id: string | null
+}
+
+export type KnowledgeBase = {
+  kb_id: number
+  kb_name: string
+  description: string | null
+}
+
+export type RagDocument = {
+  document_id: number
+  kb_name: string
+  file_name: string
+  file_size_bytes: number
+  security_level: number
+  store_scope: string
+  uploaded_by: number | null
+  uploaded_by_name: string | null
+  status: string
+  created_at: string
+  total_chunks: number
+}
+
+export type Conversation = {
+  id: string
+  title: string
+  kb_name: string | null
+  status: 'ACTIVE' | 'ARCHIVED'
+  turn_count: number
+  created_at: string
+  updated_at: string
+}
+
+export type ConversationDetail = Conversation & {
+  messages: {
+    id: string
+    role: 'user' | 'assistant'
+    content: string
+    history_id: number | null
+    feedback: string | null
+    metadata: Partial<AnswerDetails>
+  }[]
+}
+
+export type UploadResult = {
+  status: 'success' | 'already_exists' | 'failed'
+  file_name: string
+  chunks_created?: number
+  message?: string
+}
+
+async function request(path: string, init?: RequestInit): Promise<Response> {
+  const response = await apiFetch(`/api/v1${path}`, init)
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    throw new Error(payload?.error?.message || `Request failed with status ${response.status}.`)
+  }
+  return response
+}
+
+async function json<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await request(path, init)).json() as Promise<T>
+}
+
+function withBody(method: string, body: unknown): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+}
+
+export const listKnowledgeBases = () => json<KnowledgeBase[]>('/kb')
+
+export const listDocuments = (kbName?: string) =>
+  json<RagDocument[]>(`/documents${kbName ? `?kb_name=${encodeURIComponent(kbName)}` : ''}`)
+
+export function uploadDocument(file: File, kbName: string, securityLevel: number, storeScope: string) {
+  const form = new FormData()
+  form.set('file', file)
+  form.set('kb_name', kbName)
+  form.set('security_level', String(securityLevel))
+  form.set('store_scope', storeScope)
+  return json<UploadResult>('/documents/upload', { method: 'POST', body: form })
+}
+
+export const deleteDocument = (id: number) => request(`/documents/${id}`, { method: 'DELETE' })
+
+/** Open the PDF in a new tab. It needs the Bearer token, so a plain link would be rejected. */
+export async function openDocument(id: number, page?: number): Promise<void> {
+  // Opened before the request: browsers block pop-ups that do not follow a click directly.
+  const tab = window.open('', '_blank')
+  try {
+    const blob = await (await request(`/documents/${id}/file`)).blob()
+    const url = URL.createObjectURL(blob)
+    if (tab) tab.location.href = page ? `${url}#page=${page}` : url
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  } catch (err) {
+    tab?.close()
+    throw err
+  }
+}
+
+export const askQuestion = (question: string, kbName: string, ragMode: RagMode, conversationId: string | null) =>
+  json<RagAnswer>('/query/rag', withBody('POST', {
+    question,
+    kb_name: kbName || null,
+    rag_mode: ragMode,
+    conversation_id: conversationId,
+  }))
+
+export const sendFeedback = (historyId: number, feedback: Feedback) =>
+  request(`/rag/history/${historyId}/feedback`, withBody('POST', { feedback }))
+
+export const listConversations = () => json<Conversation[]>('/rag/conversations')
+
+export const getConversation = (id: string) => json<ConversationDetail>(`/rag/conversations/${id}`)
+
+export const deleteConversation = (id: string) => request(`/rag/conversations/${id}`, { method: 'DELETE' })

@@ -4,25 +4,25 @@ import { schemaData } from '../../data/mock';
 
 const metadataMap: Record<string, { businessName: string; description: string; synonyms: string[]; formula?: string }> = {
   revenue: {
-    businessName: 'Doanh thu',
-    description: 'Tổng giá trị bán hàng đã hoàn thành trong kỳ báo cáo',
-    synonyms: ['revenue', 'sales amount', 'doanh số', 'total sales', 'income'],
+    businessName: 'Revenue',
+    description: 'Total value of completed sales in the reporting period',
+    synonyms: ['revenue', 'sales amount', 'total sales', 'income'],
     formula: 'quantity × unit_price',
   },
   quantity: {
-    businessName: 'Số lượng bán',
-    description: 'Số lượng đơn vị sản phẩm được bán trong giao dịch',
-    synonyms: ['qty', 'units sold', 'amount', 'số lượng'],
+    businessName: 'Quantity Sold',
+    description: 'Number of product units sold in the transaction',
+    synonyms: ['qty', 'units sold', 'amount'],
   },
   unit_price: {
-    businessName: 'Đơn giá',
-    description: 'Giá bán của một đơn vị sản phẩm tại thời điểm giao dịch',
-    synonyms: ['price', 'unit cost', 'selling price', 'giá bán'],
+    businessName: 'Unit Price',
+    description: 'Selling price of one product unit at the time of the transaction',
+    synonyms: ['price', 'unit cost', 'selling price'],
   },
   date: {
-    businessName: 'Ngày giao dịch',
-    description: 'Ngày thực hiện giao dịch bán hàng',
-    synonyms: ['transaction date', 'sale date', 'order date', 'ngày bán'],
+    businessName: 'Transaction Date',
+    description: 'Date the sales transaction took place',
+    synonyms: ['transaction date', 'sale date', 'order date'],
   },
 };
 
