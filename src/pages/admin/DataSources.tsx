@@ -1,9 +1,11 @@
+import { useFeedback } from '../../components/Feedback';
 import { useState } from 'react';
 import Modal from '../../components/Modal';
 import { Database, Plus, RefreshCw, Edit, Trash2, CheckCircle, XCircle, Clock, X, TestTube, Eye, PowerOff, Save } from 'lucide-react';
 import { dataSources as initialDataSources } from '../../data/mock';
 
 export default function DataSources() {
+  const { confirm } = useFeedback();
   // Chuyển dataSources thành state để có thể cập nhật UI khi Edit/Disconnect
   const [sources, setSources] = useState(initialDataSources);
 
@@ -59,6 +61,16 @@ export default function DataSources() {
   const handleDisconnect = () => {
     setForm(f => ({ ...f, status: 'error' })); // Chuyển trạng thái sang Error/Disconnected
     setTestResult('idle');
+  };
+
+  const handleDelete = async (id: string, name: string) => {
+    const ok = await confirm({
+      title: 'Delete data source?',
+      message: `"${name}" will be removed from the list.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (ok) setSources(prev => prev.filter(s => s.id !== id));
   };
 
   const handleSave = () => {
@@ -163,7 +175,7 @@ export default function DataSources() {
                 <Edit size={11} />Edit
               </button>
               <button aria-label="Delete"
-                onClick={() => setSources(sources.filter(s => s.id !== ds.id))}
+                onClick={() => handleDelete(ds.id, ds.name)}
                 className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs border border-red-100 rounded-lg hover:bg-red-50 text-red-600 font-500 ml-auto"
               >
                 <Trash2 size={11} />
