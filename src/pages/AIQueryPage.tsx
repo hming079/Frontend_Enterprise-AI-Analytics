@@ -15,6 +15,7 @@ import {
   type QueryApiError,
   type SuggestedChartType,
 } from '../hooks/useTextToSqlQuery';
+import { useFeedback } from '../components/Feedback';
 import { getStoredToken, sqlConversationsApi } from '../lib/api';
 
 // ─── Config & Conversations API ──────────────────────────────────────────────
@@ -229,7 +230,7 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 flex-shrink-0">
           <div>
             <p className="text-xs font-600 text-slate-900">Conversation History</p>
-            <p className="text-xs text-slate-500">Đồng bộ PostgreSQL (Text-to-SQL)</p>
+            <p className="text-xs text-slate-500">Your saved data queries</p>
           </div>
           <button aria-label="Close" onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-600">
             <X size={14} />
@@ -306,7 +307,7 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
             <div className="flex flex-col items-center justify-center py-10 text-center px-4">
               <Clock size={24} className="text-slate-400 mb-2" />
               <p className="text-xs text-slate-500">
-                {search ? 'Không có truy vấn khớp.' : 'Chưa có cuộc hội thoại nào.'}
+                {search ? 'No matching queries.' : 'No conversations yet.'}
               </p>
             </div>
           )}
@@ -785,6 +786,7 @@ function WelcomeState({ onSuggestion }: { onSuggestion: (s: string) => void }) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function AIQueryPage() {
+  const { toast, confirm } = useFeedback();
   const [historyOpen, setHistoryOpen] = useState(() => window.innerWidth >= 1024);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
@@ -826,7 +828,7 @@ export default function AIQueryPage() {
         });
       });
     } catch {
-      // Giữ danh sách hiện tại nếu API chưa sẵn sàng
+      // Keep the current list if the API is not available
     }
   }, []);
 
@@ -872,7 +874,7 @@ export default function AIQueryPage() {
                   error: {
                     kind: 'upstream',
                     status: 500,
-                    message: resp.review_reason || 'Truy vấn gặp lỗi khi thực thi.',
+                    message: resp.review_reason || 'The query failed to run.',
                   } as QueryApiError,
                 }
                 : t,
@@ -1021,15 +1023,25 @@ export default function AIQueryPage() {
     } catch (err) {
       setTurns([]);
       reset();
-      console.error('Load SQL conversation failed:', err);
+      toast('error', `Could not load the conversation: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
   };
 
   const handleDeleteHistory = async (id: string) => {
+    const ok = await confirm({
+      title: 'Delete query history?',
+      message: 'This conversation and its results will be deleted. This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await sqlConversationsApi.delete(id);
+      toast('success', 'The conversation was deleted.');
     } catch (err) {
-      console.error('Delete SQL conversation failed:', err);
+      // It still exists on the server, so it stays in the list.
+      toast('error', `Could not delete the conversation: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      return;
     }
     setHistoryItems(prev => prev.filter(i => i.id !== id));
     if (activeConversationId === id) {

@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { useFeedback } from '../components/Feedback';
 import {
   BookOpen, Send, FileText, X, ExternalLink, CheckCircle, Sparkles, User,
   Clock, Search, Plus, MoreHorizontal, MessageSquare, ThumbsUp, ThumbsDown, AlertCircle
 } from 'lucide-react';
 import {
   askQuestion, deleteConversation, getConversation, listConversations, listDocuments, listKnowledgeBases,
-  openDocument, sendFeedback, type AnswerDetails, type Citation, type Conversation, type Feedback, type RagMode,
+  openDocument, sendFeedback, type AnswerDetails, type Citation, type Conversation, type Feedback,
 } from '../lib/rag';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -30,8 +31,6 @@ interface Message {
   historyId?: number | null;
   feedback?: Feedback | null;
   meta?: {
-    ragMode: string;
-    graphNodes: number;
     latencyMs: number;
     model: string;
     isFallback: boolean;
@@ -55,8 +54,6 @@ function answerFields(details: Partial<AnswerDetails>): Pick<Message, 'sources' 
   return {
     sources: mapCitationsToSources(details.citations, details.max_similarity),
     meta: {
-      ragMode: details.rag_mode ?? '',
-      graphNodes: details.graph_nodes_traversed ?? 0,
       latencyMs: details.latency_ms ?? 0,
       model: details.model ?? '',
       isFallback: details.is_fallback ?? false,
@@ -72,12 +69,13 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Unknown error';
 }
 
+// Each one is answered by an indexed document. Check max_similarity (0.70 or more) before rewording.
 const suggestions = [
-  'What is the process for handling expired goods?',
-  'What is the customer return and exchange policy?',
-  'What is the leave approval process for 2026?',
-  'What is the sales bonus policy for sales staff?',
-  'What is the procedure for reporting a store incident?',
+  'What are the warranty and refund conditions for products with technical faults?',
+  'What are the delivery fees for customer orders?',
+  'What are the fire safety regulations at the store?',
+  'What is the annual leave policy for employees?',
+  'How much is the year-end bonus for store staff?',
 ];
 
 const INITIAL_MESSAGES: Message[] = [
@@ -94,7 +92,7 @@ interface KnowledgeHistoryDrawerProps {
   open: boolean;
   onClose: () => void;
   onSelectConv: (id: string) => void;
-  onDeleteConv: (id: string) => void;
+  onDeleteConv: (item: Conversation) => void;
   activeId: string | null;
   items: Conversation[];
   error: string | null;
@@ -105,7 +103,6 @@ function KnowledgeHistoryDrawer({
 }: KnowledgeHistoryDrawerProps) {
   const [search, setSearch] = useState('');
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   const filtered = items.filter(i => i.title.toLowerCase().includes(search.toLowerCase()));
 
@@ -198,31 +195,11 @@ function KnowledgeHistoryDrawer({
                         Open
                       </button>
                       <button
-                        onClick={() => { setDeleteTarget(item.id); setMenuOpenId(null); }}
+                        onClick={() => { onDeleteConv(item); setMenuOpenId(null); }}
                         className="w-full px-3 py-2 text-xs hover:bg-red-50 text-left text-red-600"
                       >
                         Delete
                       </button>
-                    </div>
-                  )}
-
-                  {deleteTarget === item.id && (
-                    <div className="mx-2 mb-1 p-3 bg-red-50 border border-red-200 rounded-xl">
-                      <p className="text-xs text-red-700 font-medium mb-2">Delete this conversation?</p>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => setDeleteTarget(null)}
-                          className="flex-1 py-1 text-xs border border-slate-200 rounded-lg bg-white text-slate-600"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          onClick={() => { onDeleteConv(item.id); setDeleteTarget(null); }}
-                          className="flex-1 py-1 text-xs bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium"
-                        >
-                          Delete
-                        </button>
-                      </div>
                     </div>
                   )}
                 </div>
@@ -408,9 +385,7 @@ function MessageBubble({
             <div className="flex items-center gap-2 flex-wrap">
               {msg.meta && (
                 <>
-                  <span>{msg.meta.ragMode}</span>
-                  <span>· {msg.meta.latencyMs}ms</span>
-                  {msg.meta.graphNodes > 0 && <span>· {msg.meta.graphNodes} nodes</span>}
+                  <span>{msg.meta.latencyMs}ms</span>
                   {msg.meta.model && <span>· {msg.meta.model}</span>}
                 </>
               )}
@@ -445,6 +420,7 @@ function MessageBubble({
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function KnowledgePage() {
+  const { toast, confirm } = useFeedback();
   const [historyOpen, setHistoryOpen] = useState(() => window.innerWidth >= 1024);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
@@ -454,7 +430,6 @@ export default function KnowledgePage() {
 
   const [kbList, setKbList] = useState<string[]>([]);
   const [selectedKb, setSelectedKb] = useState<string>('');
-  const [ragMode, setRagMode] = useState<RagMode>('graph_rag');
   const [docCount, setDocCount] = useState<number | null>(null);
 
   const [historyItems, setHistoryItems] = useState<Conversation[]>([]);
@@ -484,8 +459,8 @@ export default function KnowledgePage() {
 
   useEffect(() => {
     let cancelled = false;
-    listDocuments(selectedKb)
-      .then(docs => { if (!cancelled) setDocCount(docs.length); })
+    listDocuments({ kbName: selectedKb, pageSize: 1 })
+      .then(({ total }) => { if (!cancelled) setDocCount(total); })
       .catch(() => { if (!cancelled) setDocCount(null); });
     return () => { cancelled = true; };
   }, [selectedKb]);
@@ -504,7 +479,7 @@ export default function KnowledgePage() {
     setMessages(nextWithLoading);
 
     try {
-      const data = await askQuestion(trimmed, selectedKb, ragMode, activeConvId);
+      const data = await askQuestion(trimmed, selectedKb, activeConvId);
       const aiMsg: Message = {
         id: `${Date.now()}-a`,
         role: 'assistant',
@@ -527,16 +502,16 @@ export default function KnowledgePage() {
     } finally {
       setLoading(false);
     }
-  }, [activeConvId, loading, messages, ragMode, refreshHistory, selectedKb]);
+  }, [activeConvId, loading, messages, refreshHistory, selectedKb]);
 
   const handleFeedback = useCallback(async (msgId: string, historyId: number, rating: Feedback) => {
     try {
       await sendFeedback(historyId, rating);
       setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, feedback: rating } : m)));
     } catch (err) {
-      console.error('Feedback failed:', err);
+      toast('error', `Could not save your rating: ${errorText(err)}`);
     }
-  }, []);
+  }, [toast]);
 
   // While an answer is pending the open conversation must not change under it.
   const handleSelectConv = async (id: string) => {
@@ -564,14 +539,22 @@ export default function KnowledgePage() {
     }
   };
 
-  const handleDeleteConv = async (id: string) => {
+  const handleDeleteConv = async ({ id, title }: Conversation) => {
     if (loading) return;
+    const ok = await confirm({
+      title: 'Delete conversation?',
+      message: `"${title}" and all its messages will be deleted. This cannot be undone.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteConversation(id);
+      toast('success', 'The conversation was deleted.');
       if (activeConvId === id) handleNewConversation();
       await refreshHistory();
     } catch (err) {
-      setHistoryError(errorText(err));
+      toast('error', `Could not delete the conversation: ${errorText(err)}`);
     }
   };
 
@@ -615,15 +598,6 @@ export default function KnowledgePage() {
             >
               <option value="">All KBs</option>
               {kbList.map(kb => <option key={kb} value={kb}>{kb}</option>)}
-            </select>
-
-            <select aria-label="Retrieval mode"
-              value={ragMode}
-              onChange={e => setRagMode(e.target.value as RagMode)}
-              className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 text-slate-700"
-            >
-              <option value="graph_rag">graph_rag</option>
-              <option value="hybrid_rag">hybrid_rag</option>
             </select>
           </div>
 

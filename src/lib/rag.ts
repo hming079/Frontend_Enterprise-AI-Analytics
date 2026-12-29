@@ -1,6 +1,5 @@
 import { apiFetch } from './api'
 
-export type RagMode = 'graph_rag' | 'hybrid_rag'
 export type Feedback = 'HELPFUL' | 'UNHELPFUL'
 
 export type Citation = {
@@ -32,6 +31,8 @@ export type KnowledgeBase = {
   kb_id: number
   kb_name: string
   description: string | null
+  access_roles: string[] | null
+  document_count: number
 }
 
 export type RagDocument = {
@@ -46,6 +47,25 @@ export type RagDocument = {
   status: string
   created_at: string
   total_chunks: number
+  embedded_chunks: number
+}
+
+export type DocumentQuery = {
+  kbName?: string
+  search?: string
+  status?: string
+  page?: number
+  pageSize?: number
+}
+
+export type DocumentPage = {
+  items: RagDocument[]
+  /** Documents matching the filters, on all pages. */
+  total: number
+  page: number
+  page_size: number
+  /** All documents in the user's scope, whatever the filters. */
+  summary: { documents: number; active: number; pending: number; chunks: number }
 }
 
 export type Conversation = {
@@ -70,7 +90,7 @@ export type ConversationDetail = Conversation & {
 }
 
 export type UploadResult = {
-  status: 'success' | 'already_exists' | 'failed'
+  status: 'success' | 'already_exists' | 'waiting_quota' | 'failed'
   file_name: string
   chunks_created?: number
   message?: string
@@ -95,8 +115,28 @@ function withBody(method: string, body: unknown): RequestInit {
 
 export const listKnowledgeBases = () => json<KnowledgeBase[]>('/kb')
 
-export const listDocuments = (kbName?: string) =>
-  json<RagDocument[]>(`/documents${kbName ? `?kb_name=${encodeURIComponent(kbName)}` : ''}`)
+/** Store codes in use; administrators only. */
+export const listStores = () => json<string[]>('/stores')
+
+export const createKnowledgeBase = (kbName: string, description: string, accessRoles: string[]) =>
+  json<KnowledgeBase>('/kb', withBody('POST', {
+    kb_name: kbName,
+    description: description || null,
+    access_roles: accessRoles,
+  }))
+
+export const updateKnowledgeBase = (id: number, description: string, accessRoles: string[]) =>
+  json<KnowledgeBase>(`/kb/${id}`, withBody('PUT', { description: description || null, access_roles: accessRoles }))
+
+export const deleteKnowledgeBase = (id: number) => request(`/kb/${id}`, { method: 'DELETE' })
+
+export function listDocuments({ kbName, search, status, page = 1, pageSize = 10 }: DocumentQuery = {}) {
+  const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) })
+  if (kbName) params.set('kb_name', kbName)
+  if (search) params.set('search', search)
+  if (status) params.set('status', status)
+  return json<DocumentPage>(`/documents?${params}`)
+}
 
 export function uploadDocument(file: File, kbName: string, securityLevel: number, storeScope: string) {
   const form = new FormData()
@@ -106,6 +146,9 @@ export function uploadDocument(file: File, kbName: string, securityLevel: number
   form.set('store_scope', storeScope)
   return json<UploadResult>('/documents/upload', { method: 'POST', body: form })
 }
+
+export const retryDocument = (id: number) =>
+  json<{ status: 'success' | 'waiting_quota' }>(`/documents/${id}/retry`, { method: 'POST' })
 
 export const deleteDocument = (id: number) => request(`/documents/${id}`, { method: 'DELETE' })
 
@@ -124,11 +167,11 @@ export async function openDocument(id: number, page?: number): Promise<void> {
   }
 }
 
-export const askQuestion = (question: string, kbName: string, ragMode: RagMode, conversationId: string | null) =>
+// The retrieval mode is not sent: the server uses its default. Comparing modes is a backend experiment.
+export const askQuestion = (question: string, kbName: string, conversationId: string | null) =>
   json<RagAnswer>('/query/rag', withBody('POST', {
     question,
     kb_name: kbName || null,
-    rag_mode: ragMode,
     conversation_id: conversationId,
   }))
 
