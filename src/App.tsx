@@ -38,7 +38,7 @@ interface PageConfig {
 
 const pageConfigs: Record<string, PageConfig> = {
   dashboard: { title: 'Overview Dashboard', subtitle: 'Retail Analytics', showActions: true },
-  query: { title: 'AI Data Query', subtitle: 'Text-to-SQL · Vietnamese NL' },
+  query: { title: 'AI Data Query', subtitle: 'Ask questions about your business data' },
   knowledge: { title: 'Knowledge Assistant', subtitle: 'Enterprise RAG' },
   saved: { title: 'Saved Analytics', subtitle: 'Pinned Charts' },
   'kb-manage': { title: 'Knowledge Base', subtitle: 'Document Management' },
