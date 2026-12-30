@@ -969,7 +969,15 @@ export default function AIQueryPage() {
           parsedTurns.push({
             id: msg.id || savedResp?.query_id || `msg-${i}`,
             question: qText,
-            session: savedResp
+            // A failed query has no result to show, so it reopens with its error.
+            error: savedResp?.status === 'error'
+              ? {
+                kind: 'upstream',
+                status: 500,
+                message: savedResp.review_reason || 'The query failed to run.',
+              }
+              : null,
+            session: savedResp && savedResp.status !== 'error'
               ? responseToSession(
                 { ...savedResp, conversation_id: detail.conversation.id },
                 qText,
