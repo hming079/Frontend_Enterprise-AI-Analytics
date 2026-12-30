@@ -126,8 +126,11 @@ export default function App() {
     setAuthPage('login');
   };
 
-  const handleNavigate = (page: string) => {
+  // A question carried over from the other question page, placed in the input there.
+  const [carriedQuestion, setCarriedQuestion] = useState('');
+  const handleNavigate = (page: string, question = '') => {
     setCurrentPage(page);
+    setCarriedQuestion(question);
     setMobileNavOpen(false);
   };
 
@@ -171,8 +174,8 @@ export default function App() {
     switch (currentPage) {
       // Workspace
       case 'dashboard': return <DashboardPage userName={userName} canExport={canExport} onNavigate={handleNavigate} />;
-      case 'query': return <AIQueryPage canPinGlobally={canPinGlobally} />;
-      case 'knowledge': return <KnowledgePage />;
+      case 'query': return <AIQueryPage canPinGlobally={canPinGlobally} initialQuestion={carriedQuestion} onSwitch={q => handleNavigate('knowledge', q)} />;
+      case 'knowledge': return <KnowledgePage initialQuestion={carriedQuestion} onSwitch={q => handleNavigate('query', q)} />;
       // Business tools
       case 'saved': return <SavedChartsPage canExport={canExport} onNavigate={handleNavigate} />;
       case 'history': return <QueryHistoryPage canPinGlobally={canPinGlobally} />;

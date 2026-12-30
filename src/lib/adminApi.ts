@@ -224,6 +224,7 @@ export const settingsApi = {
 const actionNames: Record<string, string> = {
   SQL_QUERY: 'Data question', RAG_QUERY_SUCCESS: 'Document question', RAG_QUERY_NO_ANSWER: 'Document question without an answer',
   RAG_QUERY_FAILED: 'Document question failed', RAG_QUERY_DENIED: 'Document question refused', LOGIN_SUCCESS: 'Sign-in', LOGIN_FAILED: 'Failed sign-in',
+  GRAPH_EXTRACT: 'Graph relations read by AI', GRAPH_REVIEW: 'Graph relations reviewed',
   LLM_KEY_ROTATE: 'LLM key replaced', LLM_KEY_REMOVE: 'LLM key removed',
 }
 export const actionName = (action: string) => actionNames[action] ?? columnTitle(action.toLowerCase())

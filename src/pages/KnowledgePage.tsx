@@ -1,13 +1,17 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { lazy, Suspense, useState, useRef, useEffect, useCallback } from 'react';
 import { useFeedback } from '../components/Feedback';
+import ModuleHint from '../components/ModuleHint';
 import {
   BookOpen, Send, FileText, X, ExternalLink, CheckCircle, Sparkles, User,
   Clock, Search, Plus, MoreHorizontal, MessageSquare, ThumbsUp, ThumbsDown, AlertCircle
 } from 'lucide-react';
 import {
   askQuestion, deleteConversation, getConversation, listConversations, listDocuments, listKnowledgeBases,
-  openDocument, sendFeedback, type AnswerDetails, type Citation, type Conversation, type Feedback,
+  moduleHint, sendFeedback, type AnswerDetails, type Citation, type Conversation, type Feedback,
 } from '../lib/rag';
+
+// The PDF engine is large, so it loads with the first opened source.
+const DocumentViewer = lazy(() => import('../components/DocumentViewer'));
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -44,7 +48,8 @@ function mapCitationsToSources(citations: Citation[] = [], maxSimilarity?: numbe
     title: `${c.document_name} (Page ${c.page_number})`,
     file: c.document_name,
     page: c.page_number,
-    excerpt: c.matched_text,
+    // Tables are stored as Markdown; show their cells without the drawing characters.
+    excerpt: c.matched_text.replace(/\|(\s*-{3,}\s*\|)+/g, '').replace(/^\s*\||\|\s*$/gm, '').replace(/\s*\|\s*/g, ' · '),
     score: typeof maxSimilarity === 'number' ? Math.round(maxSimilarity * 100) : undefined,
   }));
 }
@@ -223,19 +228,7 @@ function KnowledgeHistoryDrawer({
 
 function SourcePanel({ source, onClose }: { source: Source; onClose: () => void }) {
   const score = source.score ?? 0;
-  const [openError, setOpenError] = useState<string | null>(null);
-
-  useEffect(() => setOpenError(null), [source.id]);
-
-  const handleOpen = async () => {
-    if (source.documentId === null) return;
-    setOpenError(null);
-    try {
-      await openDocument(source.documentId, source.page);
-    } catch (err) {
-      setOpenError(errorText(err));
-    }
-  };
+  const [viewing, setViewing] = useState(false);
 
   return (
     <div className="w-72 border-l border-slate-200 bg-white flex flex-col flex-shrink-0 max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-xl">
@@ -272,13 +265,17 @@ function SourcePanel({ source, onClose }: { source: Source; onClose: () => void 
           </div>
         )}
         <button
-          onClick={handleOpen}
+          onClick={() => setViewing(true)}
           disabled={source.documentId === null}
           className="w-full mt-4 flex items-center justify-center gap-1.5 py-2 px-4 border border-primary-200 rounded-lg text-xs font-medium text-primary-600 hover:bg-primary-50 disabled:opacity-50 transition-colors"
         >
-          <ExternalLink size={12} />Open Document
+          <BookOpen size={12} />Show in Document
         </button>
-        {openError && <p className="mt-2 text-xs text-red-600">{openError}</p>}
+        {viewing && source.documentId !== null && (
+          <Suspense fallback={<p role="status" className="mt-2 text-xs text-slate-500">Loading viewer...</p>}>
+            <DocumentViewer documentId={source.documentId} name={source.file} page={source.page} chunkId={source.id} onClose={() => setViewing(false)} />
+          </Suspense>
+        )}
       </div>
     </div>
   );
@@ -419,12 +416,14 @@ function MessageBubble({
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export default function KnowledgePage() {
+export default function KnowledgePage({ initialQuestion, onSwitch }: { initialQuestion: string; onSwitch: (question: string) => void }) {
   const { toast, confirm } = useFeedback();
   const [historyOpen, setHistoryOpen] = useState(() => window.innerWidth >= 1024);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(initialQuestion);
+  // The last question, when AI Data Query fits it better.
+  const [misplaced, setMisplaced] = useState('');
   const [loading, setLoading] = useState(false);
   const [selectedSource, setSelectedSource] = useState<Source | null>(null);
 
@@ -470,6 +469,8 @@ export default function KnowledgePage() {
     if (!trimmed || loading) return;
 
     setInput('');
+    setMisplaced('');
+    void moduleHint(trimmed, 'knowledge').then(suggestion => { if (suggestion) setMisplaced(trimmed); });
     setLoading(true);
     setSelectedSource(null);
 
@@ -662,6 +663,7 @@ export default function KnowledgePage() {
         </div>
 
         <div className="border-t border-slate-200 bg-white px-5 py-4 flex-shrink-0">
+          {misplaced && <div className="max-w-2xl mx-auto"><ModuleHint target="query" onSwitch={() => onSwitch(misplaced)} onDismiss={() => setMisplaced('')} /></div>}
           <div className="max-w-2xl mx-auto flex gap-3">
             <textarea aria-label="Your question"
               value={input}
@@ -690,7 +692,7 @@ export default function KnowledgePage() {
       </div>
 
       {selectedSource && (
-        <SourcePanel source={selectedSource} onClose={() => setSelectedSource(null)} />
+        <SourcePanel key={selectedSource.id} source={selectedSource} onClose={() => setSelectedSource(null)} />
       )}
     </div>
   );

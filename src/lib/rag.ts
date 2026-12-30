@@ -50,6 +50,8 @@ export type RagDocument = {
   created_at: string
   total_chunks: number
   embedded_chunks: number
+  /** Relations read by the model that nobody has approved or rejected yet. */
+  pending_relations: number
 }
 
 export type DocumentQuery = {
@@ -153,6 +155,42 @@ export const retryDocument = (id: number) =>
   json<{ status: 'success' | 'waiting_quota' }>(`/documents/${id}/retry`, { method: 'POST' })
 
 export const deleteDocument = (id: number) => request(`/documents/${id}`, { method: 'DELETE' })
+
+/** A line of a passage, as shares of the page size. */
+export type PassageBox = { page: number; x: number; y: number; width: number; height: number }
+
+export const getPassage = (documentId: number, chunkId: string) =>
+  json<{ page: number; boxes: PassageBox[] }>(`/documents/${documentId}/passages/${encodeURIComponent(chunkId)}`)
+
+export const readDocument = async (id: number) => (await request(`/documents/${id}/file`)).blob()
+
+export type RelationStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+export type GraphRelation = {
+  relation_id: number
+  policy_name: string
+  policy_summary: string
+  keywords: string[]
+  relation: 'REQUIRES' | 'MANDATES' | 'APPLIES_TO' | 'REGULATES'
+  target_name: string
+  detail: string
+  step_order: number | null
+  page_number: number
+  quote: string
+  status: RelationStatus
+}
+
+export const listRelations = (documentId: number) => json<GraphRelation[]>(`/documents/${documentId}/relations`)
+
+export const extractRelations = (documentId: number) =>
+  json<{ added: number; dropped: number; last_page_read: number; complete: boolean }>(`/documents/${documentId}/relations/extract`, { method: 'POST' })
+
+export const reviewRelations = (documentId: number, relationIds: number[], status: RelationStatus) =>
+  json<{ warnings: string[] }>(`/documents/${documentId}/relations/review`, withBody('POST', { relation_ids: relationIds, status }))
+
+/** Which other page fits the question better; null when this one is fine. A failure only hides the hint. */
+export const moduleHint = (question: string, current: 'analytics' | 'knowledge') =>
+  json<{ suggestion: 'analytics' | 'knowledge' | null }>('/module-hint', withBody('POST', { question, current }))
+    .then(result => result.suggestion, () => null)
 
 /** Open the PDF in a new tab. It needs the Bearer token, so a plain link would be rejected. */
 export async function openDocument(id: number, page?: number): Promise<void> {

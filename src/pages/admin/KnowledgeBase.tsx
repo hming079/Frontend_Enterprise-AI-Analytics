@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { BookMarked, Upload, RefreshCw, Trash2, Eye, CheckCircle, XCircle, Clock, FileText, X, Plus, Search, Pencil, RotateCw } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { BookMarked, Upload, RefreshCw, Trash2, Eye, CheckCircle, XCircle, Clock, FileText, X, Plus, Search, Pencil, RotateCw, Share2 } from 'lucide-react';
 import { useFeedback } from '../../components/Feedback';
 import Modal from '../../components/Modal';
 import Pagination from '../../components/Pagination';
 import type { CurrentUser } from '../../lib/api';
 import {
-  createKnowledgeBase, deleteDocument, deleteKnowledgeBase, updateKnowledgeBase, retryDocument, listDocuments, listKnowledgeBases, listStores, openDocument, uploadDocument,
+  createKnowledgeBase, deleteDocument, deleteKnowledgeBase, updateKnowledgeBase, retryDocument, listDocuments, listKnowledgeBases, listStores, uploadDocument,
   type KnowledgeBase as KnowledgeBaseItem, type DocumentPage, type RagDocument, type UploadResult,
 } from '../../lib/rag';
+
+const DocumentViewer = lazy(() => import('../../components/DocumentViewer'));
+const RelationsModal = lazy(() => import('./RelationsModal'));
 
 const statusConfig: Record<string, { label: string; color: string; icon: typeof CheckCircle }> = {
   ACTIVE: { label: 'Indexed', color: 'bg-emerald-100 text-emerald-700', icon: CheckCircle },
@@ -374,13 +377,8 @@ export default function KnowledgeBase({ user }: { user: CurrentUser | null }) {
     && (doc.uploaded_by === null || doc.uploaded_by === user.user_id)
   ));
 
-  const handleOpen = async (doc: RagDocument) => {
-    try {
-      await openDocument(doc.document_id);
-    } catch (err) {
-      toast('error', `Could not open "${doc.file_name}": ${errorText(err)}`);
-    }
-  };
+  const [viewing, setViewing] = useState<RagDocument | null>(null);
+  const [reviewing, setReviewing] = useState<RagDocument | null>(null);
 
   const handleDelete = async (doc: RagDocument) => {
     const ok = await confirm({
@@ -585,9 +583,14 @@ export default function KnowledgeBase({ user }: { user: CurrentUser | null }) {
                     <td className="px-4 py-3 text-slate-500 text-xs">{levelLabel(doc.security_level)}+ · {scopeLabel(doc.store_scope)}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">
-                        <button aria-label="Open PDF" onClick={() => void handleOpen(doc)} disabled={doc.status === 'FAILED'} title={doc.status === 'FAILED' ? 'The file was not kept. Upload it again.' : 'Open PDF'} className="p-1.5 rounded-lg hover:bg-slate-200 disabled:opacity-50 text-slate-500 hover:text-slate-600"><Eye size={12} /></button>
+                        <button aria-label="Open PDF" onClick={() => setViewing(doc)} disabled={doc.status === 'FAILED'} title={doc.status === 'FAILED' ? 'The file was not kept. Upload it again.' : 'Open PDF'} className="p-1.5 rounded-lg hover:bg-slate-200 disabled:opacity-50 text-slate-500 hover:text-slate-600"><Eye size={12} /></button>
                         {doc.status === 'WAITING_QUOTA' && canUpload && canDelete(doc) && (
                           <button aria-label="Retry now" title="Retry now" onClick={() => void handleRetry(doc)} disabled={retryingId !== null} className="p-1.5 rounded-lg hover:bg-slate-200 disabled:opacity-50 text-slate-500"><RotateCw size={12} className={retryingId === doc.document_id ? 'animate-spin' : ''} /></button>
+                        )}
+                        {user?.is_admin && doc.status === 'ACTIVE' && (
+                          <button aria-label={doc.pending_relations ? `Graph relations, ${doc.pending_relations} waiting` : 'Graph relations'} title="Knowledge graph relations" onClick={() => setReviewing(doc)} className="flex items-center gap-1 p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-600">
+                            <Share2 size={12} />{doc.pending_relations > 0 && <span className="px-1 rounded bg-amber-100 text-amber-800 text-xs">{doc.pending_relations}</span>}
+                          </button>
                         )}
                         {canDelete(doc) && (
                           <button aria-label="Delete" onClick={() => void handleDelete(doc)} disabled={deletingId !== null} title="Delete" className="p-1.5 rounded-lg hover:bg-red-100 disabled:opacity-50 text-slate-500 hover:text-red-600"><Trash2 size={12} /></button>
@@ -606,6 +609,10 @@ export default function KnowledgeBase({ user }: { user: CurrentUser | null }) {
         <Pagination page={page} pageSize={pageSize} total={documentPage?.total ?? 0} disabled={loading} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
 
+      <Suspense fallback={null}>
+        {viewing && <DocumentViewer documentId={viewing.document_id} name={viewing.file_name} onClose={() => setViewing(null)} />}
+        {reviewing && <RelationsModal document={reviewing} onClose={() => setReviewing(null)} onChanged={() => void loadDocuments().catch(() => {})} />}
+      </Suspense>
       {showCreateKb && <KbModal onClose={() => setShowCreateKb(false)} onSaved={() => void refresh()} />}
       {editingKb && <KbModal kb={editingKb} onClose={() => setEditingKb(null)} onSaved={() => void refresh()} />}
       {showUpload && user && (

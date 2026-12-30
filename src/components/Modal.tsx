@@ -28,7 +28,8 @@ export default function Modal({ labelledBy, className = '', busy = false, onClos
     <dialog
       ref={ref}
       aria-labelledby={labelledBy}
-      onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
+      // React also hands the event of a dialog opened from this one to its parent.
+      onCancel={e => { if (e.target !== e.currentTarget) return; e.preventDefault(); if (!busy) onClose(); }}
       className={`m-auto w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-2xl backdrop:bg-slate-900/50 animate-slide-down ${className}`}
     >
       {children}

@@ -1,4 +1,6 @@
 // src/pages/AIQueryPage.tsx
+import ModuleHint from '../components/ModuleHint';
+import { moduleHint } from '../lib/rag';
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Archive, ArchiveRestore, Brain, Send, ChevronRight, Copy, Pencil, Pin, Download,
@@ -585,13 +587,15 @@ function WelcomeState({ onSuggestion }: { onSuggestion: (s: string) => void }) {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export default function AIQueryPage({ canPinGlobally }: { canPinGlobally: boolean }) {
+export default function AIQueryPage({ canPinGlobally, initialQuestion, onSwitch }: { canPinGlobally: boolean; initialQuestion: string; onSwitch: (question: string) => void }) {
   const { toast, confirm } = useFeedback();
   const [historyOpen, setHistoryOpen] = useState(() => window.innerWidth >= 1024);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [turns, setTurns] = useState<ConversationTurn[]>([]);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(initialQuestion);
+  // The last question, when the Knowledge Assistant fits it better.
+  const [misplaced, setMisplaced] = useState('');
   const [view, setView] = useState<ConversationStatus>('ACTIVE');
   const [renaming, setRenaming] = useState<HistoryItem | null>(null);
   // The API only continues active conversations.
@@ -633,6 +637,8 @@ export default function AIQueryPage({ canPinGlobally }: { canPinGlobally: boolea
 
       const tempTurnId = `turn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       setInput('');
+      setMisplaced('');
+      void moduleHint(trimmed, 'analytics').then(suggestion => { if (suggestion) setMisplaced(trimmed); });
       setTurns(prev => [
         ...prev,
         {
@@ -972,6 +978,7 @@ export default function AIQueryPage({ canPinGlobally }: { canPinGlobally: boolea
 
         <div className="border-t border-slate-200 bg-white px-5 py-4 flex-shrink-0">
           <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
+            {misplaced && <ModuleHint target="knowledge" onSwitch={() => onSwitch(misplaced)} onDismiss={() => setMisplaced('')} />}
             <div className="relative">
               <textarea aria-label="Your question"
                 ref={textareaRef}
