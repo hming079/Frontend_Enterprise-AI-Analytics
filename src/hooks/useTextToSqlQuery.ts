@@ -266,7 +266,7 @@ export function useTextToSqlQuery(options: UseTextToSqlQueryOptions) {
                 const netErr: QueryApiError = {
                     status: null,
                     kind: 'network',
-                    message: 'Could not connect to the Text-to-SQL server. Check your network or the CORS/proxy settings.',
+                    message: err instanceof Error ? err.message : 'The question could not be sent. Try again.',
                 };
                 setError(netErr);
                 setStage('error');

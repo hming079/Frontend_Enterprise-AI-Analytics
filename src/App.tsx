@@ -5,6 +5,8 @@ import { clearToken, getCurrentUser, getStoredToken, storeToken, type CurrentUse
 // Layout
 import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
+import ErrorBoundary from './components/ErrorBoundary';
+import { BRAND_SHORT } from './components/Brand';
 
 // Auth
 import LoginPage from './pages/LoginPage';
@@ -93,7 +95,8 @@ export default function App() {
     if (token) {
       getCurrentUser(token)
         .then(user => { if (active) applyUser(user); })
-        .catch(() => { clearToken(); })
+        // An invalid session was already cleared; when the server is down, the next reload may still use it.
+        .catch(() => undefined)
         .finally(() => { if (active) setAuthChecking(false); });
     }
     const onUnauthorized = () => {
@@ -133,6 +136,11 @@ export default function App() {
     setCarriedQuestion(question);
     setMobileNavOpen(false);
   };
+
+  useEffect(() => {
+    const title = isAuthenticated ? pageConfigs[currentPage]?.title : 'Sign in';
+    document.title = [title, BRAND_SHORT].filter(Boolean).join(' | ');
+  }, [isAuthenticated, currentPage]);
 
   useEffect(() => {
     if (!mobileNavOpen) return;
@@ -223,15 +231,11 @@ export default function App() {
         />
 
         <main id="main" tabIndex={-1} className={`flex-1 ${isFullHeight ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'}`}>
-          <Suspense fallback={<p role="status" className="p-6 text-sm text-slate-500">Loading...</p>}>
-          {isFullHeight ? (
-            <div className="flex-1 overflow-hidden">
-              {renderPage()}
-            </div>
-          ) : (
-            renderPage()
-          )}
-          </Suspense>
+          <ErrorBoundary key={currentPage}>
+            <Suspense fallback={<p role="status" className="p-6 text-sm text-slate-500">Loading...</p>}>
+              {isFullHeight ? <div className="flex-1 overflow-hidden">{renderPage()}</div> : renderPage()}
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
     </div>

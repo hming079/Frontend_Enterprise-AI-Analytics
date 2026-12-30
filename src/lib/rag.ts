@@ -194,6 +194,10 @@ export const moduleHint = (question: string, current: 'analytics' | 'knowledge')
   json<{ suggestion: 'analytics' | 'knowledge' | null }>('/module-hint', withBody('POST', { question, current }))
     .then(result => result.suggestion, () => null)
 
+/** Example questions this account can get answered; a failure only hides them. */
+export const loadSuggestions = (module: 'analytics' | 'knowledge') =>
+  json<string[]>(`/suggestions/${module}`).catch(() => [])
+
 /** Open the PDF in a new tab. It needs the Bearer token, so a plain link would be rejected. */
 export async function openDocument(id: number, page?: number): Promise<void> {
   // Opened before the request: browsers block pop-ups that do not follow a click directly.

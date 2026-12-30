@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import {
   askQuestion, deleteConversation, getConversation, listConversations, listDocuments, listKnowledgeBases,
-  moduleHint, sendFeedback, type AnswerDetails, type Citation, type Conversation, type Feedback,
+  loadSuggestions, moduleHint, sendFeedback, type AnswerDetails, type Citation, type Conversation, type Feedback,
 } from '../lib/rag';
 
 // The PDF engine is large, so it loads with the first opened source.
@@ -75,15 +75,6 @@ function formatTime(iso: string): string {
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Unknown error';
 }
-
-// Each one is answered by an indexed document. Check max_similarity (0.70 or more) before rewording.
-const suggestions = [
-  'What are the warranty and refund conditions for products with technical faults?',
-  'What are the delivery fees for customer orders?',
-  'What are the fire safety regulations at the store?',
-  'What is the annual leave policy for employees?',
-  'How much is the year-end bonus for store staff?',
-];
 
 const INITIAL_MESSAGES: Message[] = [
   {
@@ -426,6 +417,8 @@ export default function KnowledgePage({ initialQuestion, onSwitch }: { initialQu
   const [input, setInput] = useState(initialQuestion);
   // The last question, when AI Data Query fits it better.
   const [misplaced, setMisplaced] = useState('');
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  useEffect(() => { void loadSuggestions('knowledge').then(setSuggestions); }, []);
   const [loading, setLoading] = useState(false);
   const [selectedSource, setSelectedSource] = useState<Source | null>(null);
 
@@ -635,8 +628,8 @@ export default function KnowledgePage({ initialQuestion, onSwitch }: { initialQu
                 <h3 className="text-base font-semibold text-slate-900 mb-1">Knowledge Assistant</h3>
                 <p className="text-sm text-slate-500">Search internal documents, SOPs, policies and business processes.</p>
               </div>
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-2">Frequently asked questions</p>
+              {suggestions.length > 0 && <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-2">Suggested questions</p>
                 {suggestions.map(s => (
                   <button
                     key={s}
@@ -647,7 +640,7 @@ export default function KnowledgePage({ initialQuestion, onSwitch }: { initialQu
                     <span className="text-sm text-slate-700 group-hover:text-primary-700">{s}</span>
                   </button>
                 ))}
-              </div>
+              </div>}
             </div>
           ) : (
             <div role="log" aria-label="Conversation" className="max-w-2xl mx-auto space-y-5">

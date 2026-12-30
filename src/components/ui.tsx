@@ -35,7 +35,7 @@ export function Tabs<T extends string>({ label, tabs, value, onChange }: { label
     <div role="group" aria-label={label} className="flex gap-1 border-b border-slate-200 overflow-x-auto">
       {tabs.map(([id, name]) => (
         <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}
-          className={`px-4 py-2.5 text-sm whitespace-nowrap border-b-2 -mb-px ${value === id ? 'border-primary-600 text-primary-700 font-500' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+          className={`shrink-0 px-4 py-2.5 text-sm whitespace-nowrap border-b-2 -mb-px ${value === id ? 'border-primary-600 text-primary-700 font-500' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
           {name}
         </button>
       ))}
@@ -45,7 +45,8 @@ export function Tabs<T extends string>({ label, tabs, value, onChange }: { label
 
 export const card = 'bg-white rounded-xl border border-slate-200';
 export const page = 'p-4 md:p-6 space-y-4 max-w-[1500px] mx-auto';
-export const th = 'px-4 py-2.5 text-left text-xs font-600 text-slate-600 whitespace-nowrap';
+// `relative` keeps the hidden heading of an actions column inside the scrolling table.
+export const th = 'relative px-4 py-2.5 text-left text-xs font-600 text-slate-600 whitespace-nowrap';
 export const td = 'px-4 py-3 text-sm text-slate-800 align-top';
 export const errorText = (error: unknown, fallback = 'Something went wrong. Try again.') => (error instanceof Error ? error.message : fallback);
 

@@ -106,13 +106,26 @@ function expireSession(): void {
   window.dispatchEvent(new Event('auth:unauthorized'))
 }
 
+const UNREACHABLE = 'The server cannot be reached. Check your connection, or try again in a minute.'
+
+async function send(path: string, init: RequestInit): Promise<Response> {
+  const response = await fetch(`${API_BASE_URL}${path}`, init).catch(error => {
+    // A cancelled request is no failure. Browsers word every other one differently.
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new Error(UNREACHABLE)
+  })
+  // The web server answers for an API that is down; the API's own errors are always JSON.
+  if (response.status >= 502 && !response.headers.get('content-type')?.includes('json')) throw new Error(UNREACHABLE)
+  return response
+}
+
 export async function apiFetch(path: string, init: RequestInit = {}, token = getStoredToken()): Promise<Response> {
   const headers = new Headers(init.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
+  const response = await send(path, { ...init, headers })
   if (response.status === 401) expireSession()
   return response
 }
@@ -147,7 +160,7 @@ export async function checkApiHealth(): Promise<boolean> {
 }
 
 export async function login(username: string, password: string, remember: boolean): Promise<LoginResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
+  const response = await send('/api/v1/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password, remember }),

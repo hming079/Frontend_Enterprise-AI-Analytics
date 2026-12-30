@@ -1,6 +1,6 @@
 // src/pages/AIQueryPage.tsx
 import ModuleHint from '../components/ModuleHint';
-import { moduleHint } from '../lib/rag';
+import { loadSuggestions, moduleHint } from '../lib/rag';
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Archive, ArchiveRestore, Brain, Send, ChevronRight, Copy, Pencil, Pin, Download,
@@ -62,19 +62,10 @@ interface ConversationTurn {
 type ChartChoice = 'auto' | 'bar' | 'line' | 'pie' | 'kpi_card' | 'table';
 type ProcessStep = 'idle' | 'submitting' | 'executing' | 'visualizing' | 'done' | 'error';
 
-const suggestions = [
-  'Total revenue in 2023',
-  'Revenue by category',
-  'Monthly revenue trend',
-  'Top 10 best-selling products',
-  'Which store sold the most units last quarter?',
-  'Current stock by store',
-];
-
 const processSteps: { id: Exclude<ProcessStep, 'idle' | 'done' | 'error'>; label: string; detail: string }[] = [
-  { id: 'submitting', label: 'Sending query', detail: 'Authenticating Bearer token & routing request' },
-  { id: 'executing', label: 'Generating & executing SQL', detail: 'Validating RBAC scope and running against PostgreSQL' },
-  { id: 'visualizing', label: 'Building report template', detail: 'Mapping suggested_chart_type and columns' },
+  { id: 'submitting', label: 'Sending query', detail: 'Checking your access' },
+  { id: 'executing', label: 'Generating & executing SQL', detail: 'Limited to the stores you may view' },
+  { id: 'visualizing', label: 'Preparing the result', detail: 'Choosing a table or chart' },
 ];
 
 function formatTimeLabel(iso?: string): string {
@@ -561,6 +552,8 @@ function QueryResult({
 // ─── Welcome State ────────────────────────────────────────────────────────────
 
 function WelcomeState({ onSuggestion }: { onSuggestion: (s: string) => void }) {
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  useEffect(() => { void loadSuggestions('analytics').then(setSuggestions); }, []);
   return (
     <div className="flex flex-col items-center justify-center h-full text-center py-10 px-6 max-w-lg mx-auto">
       <div className="w-12 h-12 rounded-2xl bg-primary-50 flex items-center justify-center mb-4">
@@ -570,7 +563,7 @@ function WelcomeState({ onSuggestion }: { onSuggestion: (s: string) => void }) {
       <p className="text-sm text-slate-500 mb-6 leading-relaxed">
         Ask a question about your sales data in English or Vietnamese. You get the SQL, a table and a chart, limited to the stores you may view.
       </p>
-      <div className="w-full grid grid-cols-1 gap-2 text-left">
+      {suggestions.length > 0 && <div className="w-full grid grid-cols-1 gap-2 text-left">
         <p className="text-xs font-600 text-slate-500 uppercase tracking-widest mb-1">Suggested questions</p>
         {suggestions.map(s => (
           <button
@@ -582,7 +575,7 @@ function WelcomeState({ onSuggestion }: { onSuggestion: (s: string) => void }) {
             <span className="text-sm text-slate-700 group-hover:text-primary-700">{s}</span>
           </button>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -992,7 +985,7 @@ export default function AIQueryPage({ canPinGlobally, initialQuestion, onSwitch 
                     void runQuery(input);
                   }
                 }}
-                placeholder={archivedOpen ? 'This conversation is archived. Restore it, or start a new query.' : 'What data would you like to analyze? Example: Revenue by store this month...'}
+                placeholder={archivedOpen ? 'This conversation is archived. Restore it, or start a new query.' : 'What data would you like to analyze? Example: Revenue by category in 2023'}
                 rows={2}
                 disabled={isLoading || archivedOpen}
                 className="w-full px-4 py-3 pr-28 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40 focus:border-primary-400 resize-none placeholder-slate-500 disabled:opacity-50 leading-relaxed"
@@ -1010,7 +1003,7 @@ export default function AIQueryPage({ canPinGlobally, initialQuestion, onSwitch 
               </button>
             </div>
             <p className="text-xs text-slate-500 mt-2">
-              Press Enter to send · Shift+Enter for a new line · SQL is validated and checked against RBAC before execution
+              Press Enter to send · Shift+Enter for a new line · Every query is checked against your access rights
             </p>
           </form>
         </div>

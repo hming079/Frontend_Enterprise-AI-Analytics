@@ -505,7 +505,7 @@ export default function KnowledgeBase({ user }: { user: CurrentUser | null }) {
                   <div className="flex-1 min-w-0">
                     <div className="font-600 text-slate-900 break-all">{kb.kb_name}</div>
                     {kb.description && <div className="text-slate-500">{kb.description}</div>}
-                    <div className="text-slate-500">{count} documents · {roles.filter(r => r.code === 'ADMIN' || !kb.access_roles || kb.access_roles.includes(r.code)).map(r => r.label).join(', ')}</div>
+                    <div className="text-slate-500">{count} {count === 1 ? 'document' : 'documents'} · {roles.filter(r => r.code === 'ADMIN' || !kb.access_roles || kb.access_roles.includes(r.code)).map(r => r.label).join(', ')}</div>
                   </div>
                   <button aria-label={`Edit ${kb.kb_name}`} title="Edit" onClick={() => setEditingKb(kb)} className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500"><Pencil size={12} /></button>
                   <button aria-label={`Delete ${kb.kb_name}`} title={count ? 'Delete its documents first' : 'Delete'} disabled={count > 0 || deletingKbId !== null} onClick={() => void handleDeleteKb(kb)} className="p-1.5 rounded-lg hover:bg-red-100 disabled:opacity-50 text-slate-500 hover:text-red-600"><Trash2 size={12} /></button>
