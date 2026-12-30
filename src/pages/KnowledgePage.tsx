@@ -36,6 +36,7 @@ interface Message {
   feedback?: Feedback | null;
   meta?: {
     latencyMs: number;
+    cached: boolean;
     model: string;
     isFallback: boolean;
   };
@@ -60,6 +61,7 @@ function answerFields(details: Partial<AnswerDetails>): Pick<Message, 'sources' 
     sources: mapCitationsToSources(details.citations, details.max_similarity),
     meta: {
       latencyMs: details.latency_ms ?? 0,
+      cached: details.cached ?? false,
       model: details.model ?? '',
       isFallback: details.is_fallback ?? false,
     },
@@ -382,7 +384,7 @@ function MessageBubble({
             <div className="flex items-center gap-2 flex-wrap">
               {msg.meta && (
                 <>
-                  <span>{msg.meta.latencyMs}ms</span>
+                  <span>{msg.meta.latencyMs}ms{msg.meta.cached && ' · repeated from a few minutes ago'}</span>
                   {msg.meta.model && <span>· {msg.meta.model}</span>}
                 </>
               )}

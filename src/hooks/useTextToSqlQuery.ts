@@ -40,6 +40,8 @@ export interface QueryResponse {
     suggested_chart_type: SuggestedChartType;
     chart_reason?: string | null;
     warnings?: string[];
+    /** The same question was answered a few minutes ago. */
+    cached?: boolean;
     report_template: ReportTemplate;
     selected_model?: string | null;
     confidence?: number | null;

@@ -47,6 +47,7 @@ interface Session {
   pinned: boolean;
   chartReason?: string | null;
   warnings: string[];
+  cached: boolean;
 }
 
 interface ConversationTurn {
@@ -107,6 +108,7 @@ function responseToSession(
     correctionHistoryCount: resp.correction_history?.length ?? 0,
     chartReason: resp.chart_reason,
     warnings: resp.warnings ?? [],
+    cached: resp.cached ?? false,
     pinned,
   };
 }
@@ -463,7 +465,7 @@ function QueryResult({
               </span>
               <span className="text-xs text-slate-500">
                 {session.rowCount} rows{elapsedMs !== null ? ` · ${(elapsedMs / 1000).toFixed(2)}s` : ''}
-                {session.selectedModel ? ` · ${session.selectedModel}` : ''}
+                {session.cached ? ' · repeated from a few minutes ago' : session.selectedModel ? ` · ${session.selectedModel}` : ''}
               </span>
             </div>
             <p className="text-xs text-slate-500">{session.chartReason?.replace(/_/g, ' ')}</p>

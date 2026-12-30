@@ -19,6 +19,8 @@ export type AnswerDetails = {
   is_fallback: boolean
   model: string
   latency_ms: number
+  /** The same question was answered a few minutes ago. */
+  cached?: boolean
 }
 
 export type RagAnswer = AnswerDetails & {
