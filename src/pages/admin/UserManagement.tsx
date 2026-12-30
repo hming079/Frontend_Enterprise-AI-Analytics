@@ -1,482 +1,356 @@
-import { useState } from 'react';
-import {
-  Search, Plus, MoreHorizontal, Edit, Shield, UserX, UserCheck,
-  KeyRound, Eye, X, Users, Database, Layers, MapPin, Table as TableIcon, Columns, Save, Lock, UserPlus, Check
-} from 'lucide-react';
-import { users, type User, type UserRole } from '../../data/mock';
+import { useCallback, useEffect, useState } from 'react';
+import { Lock, Search, Unlock } from 'lucide-react';
+import { Field, FormError, inputClass } from '../../components/AuthForm';
+import { useFeedback } from '../../components/Feedback';
+import Modal from '../../components/Modal';
+import Pagination from '../../components/Pagination';
+import { Badge, Button, card, errorText, LoadState, Notice, page, Tabs, td, th, type Tone } from '../../components/ui';
+import { useLoad } from '../../hooks/useLoad';
+import { useSubmit } from '../../hooks/useSubmit';
+import { roleNames, usersApi, type AccessInput, type Account, type AccountStatus, type RoleCode, type RoleMatrix, type StoreOption } from '../../lib/adminApi';
+import { formatDateTime } from '../../lib/format';
 
-// ─── Mở rộng User interface cho Data Level Security ──────────────────────────
-interface AppUser extends User {
-  allowedSchemas?: string[];
-  allowedTables?: string[];
-  restrictedColumns?: string[];
-  rlsFilter?: string;
-  assignedStores?: string[]; // Legacy/UI display
-}
+type Tab = 'list' | 'pending' | 'features' | 'data';
+const statusBadge: Record<AccountStatus, [string, Tone]> = {
+  ACTIVE: ['Active', 'green'], PENDING: ['Waiting for approval', 'amber'], DISABLED: ['Locked', 'red'], REJECTED: ['Rejected', 'gray'],
+};
+const roles: RoleCode[] = ['STAFF', 'MANAGER', 'ADMIN'];
+const levels: Record<number, string> = { 1: '1 - Internal', 2: '2 - Management', 3: '3 - Restricted' };
 
-const roleConfig: Record<UserRole, { label: string; color: string }> = {
-  admin: { label: 'System Administrator', color: 'bg-red-100 text-red-700' },
-  manager: { label: 'Business Manager', color: 'bg-sky-100 text-sky-700' },
-  user: { label: 'Business User', color: 'bg-primary-100 text-primary-700' },
+const storeText = (user: Account, stores: StoreOption[]) => {
+  if (user.all_stores) return 'All stores';
+  const names = user.store_ids.map(id => stores.find(s => s.store_id === id)?.store_name ?? `Store ${id}`);
+  return names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', ') || 'None';
 };
 
-const permissions = [
-  { feature: 'Dashboard', admin: true, manager: true, user: true },
-  { feature: 'AI Data Query', admin: true, manager: true, user: true },
-  { feature: 'Knowledge Assistant', admin: true, manager: true, user: true },
-  { feature: 'Query History', admin: true, manager: true, user: true },
-  { feature: 'Knowledge Base Mgmt', admin: true, manager: true, user: false },
-  { feature: 'Business Glossary', admin: true, manager: true, user: false },
-  { feature: 'Data Sources', admin: true, manager: false, user: false },
-  { feature: 'Schema & Metadata', admin: true, manager: false, user: false },
-  { feature: 'User Management', admin: true, manager: false, user: false },
-  { feature: 'System Statistics', admin: true, manager: false, user: false },
-  { feature: 'Audit Logs', admin: true, manager: false, user: false },
-];
-
-export default function UserManagement() {
+function StorePicker({ label, hint, stores, value, onChange }: { label: string; hint?: string; stores: StoreOption[]; value: number[]; onChange: (ids: number[]) => void }) {
   const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
-  const [selectedUser, setSelectedUser] = useState<AppUser | null>(null);
+  const shown = stores.filter(s => `${s.store_id} ${s.store_name}`.toLowerCase().includes(search.toLowerCase()));
+  return (
+    <fieldset>
+      <legend className="text-xs font-500 text-slate-700 mb-1.5">{label} ({value.length} selected)</legend>
+      {stores.length > 8 && <input aria-label={`Search: ${label}`} value={search} onChange={e => setSearch(e.target.value)} placeholder="Search stores..." className={`${inputClass} mb-2`} />}
+      <div className="max-h-40 overflow-y-auto border border-slate-200 rounded-lg p-2 grid sm:grid-cols-2 gap-x-3">
+        {shown.map(s => (
+          <label key={s.store_id} className="flex items-center gap-2 py-1 text-sm text-slate-800">
+            <input type="checkbox" checked={value.includes(s.store_id)} onChange={e => onChange(e.target.checked ? [...value, s.store_id] : value.filter(id => id !== s.store_id))} />
+            <span className="truncate" title={s.store_name}>{s.store_id}. {s.store_name}</span>
+          </label>
+        ))}
+        {!shown.length && <p className="text-xs text-slate-500 p-1">No matching store.</p>}
+      </div>
+      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+    </fieldset>
+  );
+}
 
-  // Thêm 'pending' vào state quản lý Tab
-  const [activeTab, setActiveTab] = useState<'users' | 'permissions' | 'data-scope' | 'pending'>('users');
-
-  // State mock data cho danh sách tài khoản cần duyệt
-  const [pendingUsers, setPendingUsers] = useState([
-    { id: 'p1', name: 'Nguyen Van A', email: 'a.nguyen@example.com', department: 'Sales', requestDate: '2026-10-23' },
-    { id: 'p2', name: 'Tran Thi B', email: 'b.tran@example.com', department: 'Marketing', requestDate: '2026-10-22' }
-  ]);
-
-  // State quản lý việc Edit Data Scope
-  const [isEditingData, setIsEditingData] = useState(false);
-  const [editFormData, setEditFormData] = useState<{
-    schemas: string;
-    tables: string;
-    columns: string;
-    rls: string;
-  }>({ schemas: '', tables: '', columns: '', rls: '' });
-
-  const filtered = users.filter(u => {
-    const matchSearch = u.name.toLowerCase().includes(search.toLowerCase()) || u.email.includes(search.toLowerCase());
-    const matchRole = roleFilter === 'all' || u.role === roleFilter;
-    return matchSearch && matchRole;
+/** Role, stores and limits of one account: used to approve a registration and to edit an account. */
+function AccessDialog({ user, stores, onClose, onDone }: { user: Account; stores: StoreOption[]; onClose: () => void; onDone: (message: string) => void }) {
+  const approving = user.status === 'PENDING' || user.status === 'REJECTED';
+  const { busy, error, onSubmit } = useSubmit();
+  const [access, setAccess] = useState<AccessInput>({
+    role: user.role, security_level: user.security_level, all_stores: user.all_stores, store_ids: user.store_ids, manage_store_ids: user.manage_store_ids,
   });
+  const [department, setDepartment] = useState(user.department ?? '');
+  const [limit, setLimit] = useState(user.daily_token_limit === null ? '' : String(user.daily_token_limit));
+  const set = (change: Partial<AccessInput>) => setAccess(a => ({ ...a, ...change }));
 
-  const handleStartEdit = () => {
-    setEditFormData({
-      schemas: (selectedUser?.allowedSchemas || ['Sales DB']).join(', '),
-      tables: (selectedUser?.allowedTables || ['*']).join(', '),
-      columns: (selectedUser?.restrictedColumns || []).join(', '),
-      rls: selectedUser?.rlsFilter || (selectedUser?.role === 'user' ? "store_id IN ('HCM_01')" : ""),
-    });
-    setIsEditingData(true);
-  };
-
-  const handleSaveEdit = () => {
-    if (!selectedUser) return;
-    const updatedUser: AppUser = {
-      ...selectedUser,
-      allowedSchemas: editFormData.schemas.split(',').map(s => s.trim()).filter(Boolean),
-      allowedTables: editFormData.tables.split(',').map(s => s.trim()).filter(Boolean),
-      restrictedColumns: editFormData.columns.split(',').map(s => s.trim()).filter(Boolean),
-      rlsFilter: editFormData.rls.trim(),
+  const setRole = (role: RoleCode) => set({
+    role, security_level: { STAFF: 1, MANAGER: 2, ADMIN: 3 }[role], all_stores: role === 'ADMIN' || (role === 'MANAGER' && access.all_stores),
+    ...(role === 'MANAGER' ? {} : { manage_store_ids: [] }),
+  });
+  const save = async () => {
+    const body = {
+      ...access, store_ids: access.all_stores ? [] : access.store_ids,
+      manage_store_ids: access.role !== 'MANAGER' ? [] : access.manage_store_ids.filter(id => access.all_stores || access.store_ids.includes(id)),
     };
-    setSelectedUser(updatedUser);
-    setIsEditingData(false);
-  };
-
-  // Xử lý Duyệt / Từ chối tài khoản
-  const handleApprove = (id: string) => {
-    setPendingUsers(prev => prev.filter(user => user.id !== id));
-    // Call API to approve user here
-  };
-
-  const handleReject = (id: string) => {
-    setPendingUsers(prev => prev.filter(user => user.id !== id));
-    // Call API to reject user here
+    if (approving) {
+      const result = await usersApi.approve(user.user_id, body);
+      onDone(result.email_sent ? `${user.full_name} was approved and notified by email.` : `${user.full_name} was approved. No email was sent because SMTP is not configured.`);
+    } else {
+      await usersApi.update(user.user_id, { ...body, department: department || null, daily_token_limit: limit === '' ? null : Number(limit) });
+      onDone(`${user.full_name} was updated.`);
+    }
   };
 
   return (
-    <div className="p-4 md:p-6 animate-fade-in space-y-4 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-wrap gap-3 items-center justify-between">
+    <Modal labelledBy="access-title" className="max-w-xl" busy={busy} onClose={onClose}>
+      <form onSubmit={onSubmit(save)} className="p-5 space-y-4">
         <div>
-          <h2 className="text-xl font-700 text-slate-900">Users & Roles</h2>
-          <p className="text-sm text-slate-500 mt-0.5">Manage user accounts, roles, and fine-grained data access policies.</p>
+          <h2 id="access-title" className="text-base font-600 text-slate-900">{approving ? 'Approve registration' : 'Edit account'}</h2>
+          <p className="text-sm text-slate-600">{user.full_name} ({user.username}){user.email && `, ${user.email}`}</p>
+          {approving && user.requested_store && <p className="text-sm text-slate-600">Requested store: <strong className="font-500">{user.requested_store}</strong></p>}
         </div>
-        <button className="flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-600 rounded-lg transition-colors">
-          <Plus size={14} />Add User
-        </button>
-      </div>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="access-role" className="block text-xs font-500 text-slate-700 mb-1.5">Role</label>
+            <select id="access-role" className={inputClass} value={access.role} onChange={e => setRole(e.target.value as RoleCode)}>
+              {roles.map(role => <option key={role} value={role}>{roleNames[role]}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="access-level" className="block text-xs font-500 text-slate-700 mb-1.5">Document security level</label>
+            <select id="access-level" className={inputClass} value={access.security_level} disabled={access.role === 'ADMIN'} onChange={e => set({ security_level: Number(e.target.value) })}>
+              {Object.entries(levels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select>
+          </div>
+        </div>
+        {access.role === 'ADMIN' && <Notice>Administrators can read every store and document, and manage all accounts.</Notice>}
+        {access.role === 'MANAGER' && (
+          <label className="flex items-center gap-2 text-sm text-slate-800"><input type="checkbox" checked={access.all_stores} onChange={e => set({ all_stores: e.target.checked })} />Can view all stores</label>
+        )}
+        {access.role !== 'ADMIN' && !access.all_stores && <StorePicker label="Stores this person can view" stores={stores} value={access.store_ids} onChange={store_ids => set({ store_ids })} />}
+        {access.role === 'MANAGER' && (
+          <StorePicker label="Stores whose documents this person manages" hint="Upload and delete documents of these stores." stores={access.all_stores ? stores : stores.filter(s => access.store_ids.includes(s.store_id))}
+            value={access.manage_store_ids.filter(id => access.all_stores || access.store_ids.includes(id))} onChange={manage_store_ids => set({ manage_store_ids })} />
+        )}
+        {!approving && (
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Field id="access-department" label="Department" maxLength={100} value={department} onChange={e => setDepartment(e.target.value)} />
+            <Field id="access-limit" label="AI tokens per day" type="number" min={0} value={limit} onChange={e => setLimit(e.target.value)} hint="Empty: the limit in System Settings." />
+          </div>
+        )}
+        <FormError message={error} />
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving...' : approving ? 'Approve' : 'Save changes'}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 
-      {/* Tabs */}
-      <div className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto overflow-y-hidden">
-        {[
-          { id: 'users', label: 'User List', icon: Users },
-          { id: 'pending', label: `Pending Approvals (${pendingUsers.length})`, icon: UserPlus },
-          { id: 'permissions', label: 'Feature Permissions', icon: Shield },
-          { id: 'data-scope', label: 'Data Access Control', icon: Database },
-        ].map(tab => {
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 px-4 py-2.5 text-xs font-500 border-b-2 transition-colors -mb-px ${activeTab === tab.id ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-500 hover:text-slate-700'
-                }`}
-            >
-              <Icon size={13} />{tab.label}
-            </button>
-          );
-        })}
-      </div>
+function RejectDialog({ user, onClose, onDone }: { user: Account; onClose: () => void; onDone: (message: string) => void }) {
+  const { busy, error, onSubmit } = useSubmit();
+  const [reason, setReason] = useState('');
+  return (
+    <Modal labelledBy="reject-title" className="max-w-md" busy={busy} onClose={onClose}>
+      <form className="p-5 space-y-4" onSubmit={onSubmit(async () => {
+        const result = await usersApi.reject(user.user_id, reason);
+        onDone(result.email_sent ? `The registration of ${user.full_name} was rejected and they were notified by email.` : `The registration of ${user.full_name} was rejected. No email was sent because SMTP is not configured.`);
+      })}>
+        <h2 id="reject-title" className="text-base font-600 text-slate-900">Reject {user.full_name}</h2>
+        <div>
+          <label htmlFor="reject-reason" className="block text-xs font-500 text-slate-700 mb-1.5">Reason (sent to the applicant)</label>
+          <textarea id="reject-reason" required maxLength={500} rows={3} className={inputClass} value={reason} onChange={e => setReason(e.target.value)} />
+        </div>
+        <FormError message={error} />
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" variant="danger" disabled={busy || !reason.trim()}>{busy ? 'Saving...' : 'Reject registration'}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 
-      {/* ─── TAB: PENDING APPROVALS ──────────────────────────────────────────────── */}
-      {activeTab === 'pending' && (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          {pendingUsers.length === 0 ? (
-            <div className="p-8 text-center text-slate-500 text-sm">
-              No pending accounts require approval at this time.
-            </div>
+function UserList({ pendingOnly, currentUserId, onPending }: { pendingOnly: boolean; currentUserId: number; onPending: (count: number) => void }) {
+  const { toast, confirm } = useFeedback();
+  const [text, setText] = useState('');
+  const [filters, setFilters] = useState({ search: '', role: '', status: pendingOnly ? 'PENDING' : '', page: 1, page_size: 25 });
+  const { data, error, loading, reload } = useLoad(useCallback(() => usersApi.list(filters), [filters]));
+  const stores = useLoad(usersApi.stores);
+  const [editing, setEditing] = useState<Account | null>(null);
+  const [rejecting, setRejecting] = useState<Account | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setFilters(f => (f.search === text ? f : { ...f, search: text, page: 1 })), 300);
+    return () => clearTimeout(timer);
+  }, [text]);
+  useEffect(() => { if (data) onPending(data.pending); }, [data, onPending]);
+
+  const done = (message: string) => { setEditing(null); setRejecting(null); toast('success', message); void reload(); };
+  const toggleLock = async (user: Account) => {
+    const lock = user.status === 'ACTIVE';
+    if (lock && !await confirm({ title: `Lock ${user.full_name}?`, message: 'They are signed out at once and cannot sign in until you unlock the account.', confirmLabel: 'Lock account', danger: true })) return;
+    setBusy(user.user_id);
+    try {
+      done((await usersApi.lock(user.user_id, lock)).message);
+    } catch (err) {
+      toast('error', errorText(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <div className="relative flex-1 min-w-56 max-w-sm">
+          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+          <input aria-label="Search accounts" value={text} onChange={e => setText(e.target.value)} placeholder="Search by name, username or email..." className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg bg-white" />
+        </div>
+        {!pendingOnly && (
+          <>
+            <select aria-label="Role" value={filters.role} onChange={e => setFilters(f => ({ ...f, role: e.target.value, page: 1 }))} className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white">
+              <option value="">All roles</option>
+              {roles.map(role => <option key={role} value={role}>{roleNames[role]}</option>)}
+            </select>
+            <select aria-label="Status" value={filters.status} onChange={e => setFilters(f => ({ ...f, status: e.target.value, page: 1 }))} className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white">
+              <option value="">All statuses</option>
+              {Object.entries(statusBadge).map(([value, [name]]) => <option key={value} value={value}>{name}</option>)}
+            </select>
+          </>
+        )}
+      </div>
+      <LoadState loading={loading} error={error} hasData={!!data} onRetry={() => void reload()} />
+      {stores.error && <Notice tone="red">The store list could not be loaded: {stores.error}</Notice>}
+      {data && (
+        <div className={`${card} overflow-hidden`}>
+          {!data.items.length ? (
+            <p className="p-10 text-center text-sm text-slate-500">{filters.search || filters.role || (filters.status && !pendingOnly) ? 'No matching users.' : 'No registration is waiting for approval.'}</p>
           ) : (
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200">
-                  <th className="px-4 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">Applicant Info</th>
-                  <th className="px-4 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">Department</th>
-                  <th className="px-4 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">Request Date</th>
-                  <th className="px-4 py-3 text-right text-xs font-600 text-slate-500 uppercase tracking-wide">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pendingUsers.map(user => (
-                  <tr key={user.id} className="border-t border-slate-50 hover:bg-slate-50 transition-colors">
-                    <td className="px-4 py-3">
-                      <div>
-                        <p className="font-500 text-slate-900">{user.name}</p>
-                        <p className="text-xs text-slate-500">{user.email}</p>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">{user.department}</td>
-                    <td className="px-4 py-3 text-slate-500">{user.requestDate}</td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => handleReject(user.id)}
-                          className="flex items-center gap-1 px-3 py-1.5 text-xs font-500 text-red-700 bg-red-50 hover:bg-red-100 rounded-md transition-colors"
-                        >
-                          <X size={14} /> Reject
-                        </button>
-                        <button
-                          onClick={() => handleApprove(user.id)}
-                          className="flex items-center gap-1 px-3 py-1.5 text-xs font-500 text-emerald-700 bg-emerald-100 hover:bg-emerald-200 rounded-md transition-colors"
-                        >
-                          <Check size={14} /> Approve
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
-
-      {/* ─── TAB 1: USER LIST ────────────────────────────────────────────────── */}
-      {activeTab === 'users' && (
-        <div className="flex flex-col lg:flex-row gap-4">
-          <div className="flex-1 min-w-0 space-y-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative">
-                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                <input aria-label="Search users"
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  placeholder="Search users..."
-                  className="pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40 w-56"
-                />
-              </div>
-              <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-1">
-                {(['all', 'admin', 'manager', 'user'] as const).map(r => (
-                  <button
-                    key={r}
-                    onClick={() => setRoleFilter(r)}
-                    className={`px-3 py-1 text-xs font-500 rounded-md transition-colors capitalize ${roleFilter === r ? 'bg-primary-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}
-                  >
-                    {r === 'all' ? 'All' : r === 'admin' ? 'Admin' : r === 'manager' ? 'Manager' : 'User'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto" tabIndex={0} role="region" aria-label="Users">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200">
-                    <th className="px-4 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">User</th>
-                    <th className="px-4 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">Role</th>
-                    <th className="px-4 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">Department</th>
-                    <th className="px-4 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">Status</th>
-                    <th className="px-4 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">Last Login</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map(user => {
-                    const rc = roleConfig[user.role];
-                    return (
-                      <tr
-                        key={user.id}
-                        className={`border-t border-slate-50 hover:bg-slate-50 cursor-pointer transition-colors ${selectedUser?.id === user.id ? 'bg-primary-50' : ''}`}
-                        onClick={() => {
-                          setSelectedUser(selectedUser?.id === user.id ? null : user);
-                          setIsEditingData(false);
-                        }}
-                      >
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-full bg-primary-100 flex items-center justify-center flex-shrink-0">
-                              <span className="text-xs font-600 text-primary-700">{user.avatar}</span>
-                            </div>
-                            <div>
-                              <p className="font-500 text-slate-900">{user.name}</p>
-                              <p className="text-xs text-slate-500">{user.email}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`whitespace-nowrap px-2 py-0.5 rounded-full text-xs font-600 ${rc.color}`}>{rc.label}</span>
-                        </td>
-                        <td className="px-4 py-3 text-slate-600">{user.department}</td>
-                        <td className="px-4 py-3">
-                          <span className={`flex items-center gap-1 w-fit px-2 py-0.5 rounded-full text-xs font-600 ${user.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
-                            <span className={`w-1.5 h-1.5 rounded-full ${user.status === 'active' ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                            {user.status === 'active' ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-slate-500">{user.lastLogin}</td>
-                      </tr>
-                    );
-                  })}
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-slate-50"><tr>
+                  {['User', pendingOnly ? 'Requested store' : 'Role', pendingOnly ? 'Department' : 'Stores', pendingOnly ? 'Registered' : 'Last sign-in', 'Status'].map(h => <th key={h} scope="col" className={th}>{h}</th>)}
+                  <th scope="col" className={th} aria-label="Actions" />
+                </tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {data.items.map(user => (
+                    <tr key={user.user_id}>
+                      <td className={td}><span className="font-500 text-slate-900">{user.full_name}</span><span className="block text-xs text-slate-500">{user.username}{user.email && `, ${user.email}`}</span></td>
+                      <td className={td}>{pendingOnly ? user.requested_store || 'Not given' : roleNames[user.role]}</td>
+                      <td className={td}>
+                        {pendingOnly ? user.department || 'Not given' : storeText(user, stores.data ?? [])}
+                        {!pendingOnly && user.status === 'ACTIVE' && !user.has_sales_access && <span className="block text-xs text-amber-800">No access to sales data. Edit and save to grant it.</span>}
+                      </td>
+                      <td className={`${td} whitespace-nowrap`}>{pendingOnly ? formatDateTime(user.created_at) : user.last_login_at ? formatDateTime(user.last_login_at) : 'Never'}</td>
+                      <td className={td}><Badge tone={statusBadge[user.status][1]}>{statusBadge[user.status][0]}</Badge>{user.reject_reason && <span className="block mt-1 text-xs text-slate-500 max-w-48">{user.reject_reason}</span>}</td>
+                      <td className={td}>
+                        <div className="flex justify-end gap-2">
+                          {user.status === 'PENDING' && <Button variant="danger" onClick={() => setRejecting(user)}>Reject</Button>}
+                          {user.status === 'PENDING' || user.status === 'REJECTED'
+                            ? <Button variant="primary" onClick={() => setEditing(user)}>Approve</Button>
+                            : <Button onClick={() => setEditing(user)} aria-label={`Edit ${user.username}`}>Edit</Button>}
+                          {(user.status === 'ACTIVE' || user.status === 'DISABLED') && user.user_id !== currentUserId && (
+                            <Button aria-label={`${user.status === 'ACTIVE' ? 'Lock' : 'Unlock'} ${user.username}`} disabled={busy === user.user_id} onClick={() => void toggleLock(user)}>
+                              {user.status === 'ACTIVE' ? <><Lock size={13} />Lock</> : <><Unlock size={13} />Unlock</>}
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
-          </div>
-
-          {selectedUser && (
-            <div className="w-full lg:w-96 flex-shrink-0 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col animate-slide-down">
-              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
-                <span className="text-xs font-600 text-slate-900">User Profile</span>
-                <button aria-label="Close" onClick={() => setSelectedUser(null)} className="p-1 rounded-lg hover:bg-slate-100 text-slate-600"><X size={14} /></button>
-              </div>
-
-              <div className="p-4 space-y-5 overflow-y-auto max-h-[calc(100vh-200px)]">
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-full bg-primary-100 flex items-center justify-center flex-shrink-0">
-                    <span className="text-xl font-700 text-primary-700">{selectedUser.avatar}</span>
-                  </div>
-                  <div>
-                    <p className="font-600 text-slate-900">{selectedUser.name}</p>
-                    <p className="text-xs text-slate-500">{selectedUser.email}</p>
-                    <span className={`inline-block mt-1.5 px-2 py-0.5 rounded-full text-xs font-600 ${roleConfig[selectedUser.role].color}`}>
-                      {roleConfig[selectedUser.role].label}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                  <div className="flex items-center justify-between mb-4">
-                    <p className="text-xs font-600 text-slate-900 flex items-center gap-1.5">
-                      <Lock size={14} className="text-primary-600" /> Data Control Policies
-                    </p>
-                    {!isEditingData ? (
-                      <button onClick={handleStartEdit} className="text-xs flex items-center gap-1 font-600 text-primary-600 hover:text-primary-700 bg-primary-50 px-2 py-1 rounded-md">
-                        <Edit size={10} /> Edit
-                      </button>
-                    ) : (
-                      <div className="flex gap-2">
-                        <button onClick={() => setIsEditingData(false)} className="text-xs font-600 text-slate-500 hover:text-slate-700 bg-white border border-slate-200 px-2 py-1 rounded-md">
-                          Cancel
-                        </button>
-                        <button onClick={handleSaveEdit} className="text-xs flex items-center gap-1 font-600 text-white bg-primary-600 hover:bg-primary-700 px-2 py-1 rounded-md">
-                          <Save size={10} /> Save
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {!isEditingData ? (
-                    <div className="space-y-4">
-                      <div>
-                        <p className="text-xs text-slate-500 uppercase tracking-wide font-600 mb-1.5">Allowed Schemas</p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {(selectedUser.allowedSchemas || ['Sales DB', 'Inventory DB']).map(db => (
-                            <span key={db} className="px-2 py-0.5 bg-white border border-slate-200 rounded text-xs text-slate-700 flex items-center gap-1">
-                              <Layers size={10} className="text-slate-500" /> {db}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <p className="text-xs text-slate-500 uppercase tracking-wide font-600 mb-1.5">Allowed Tables</p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {(selectedUser.allowedTables || ['* (All Tables)']).map(tbl => (
-                            <span key={tbl} className="px-2 py-0.5 bg-white border border-slate-200 rounded text-xs text-slate-700 flex items-center gap-1">
-                              <TableIcon size={10} className="text-slate-500" /> {tbl}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <p className="text-xs text-slate-500 uppercase tracking-wide font-600 mb-1.5">Restricted Columns (Masked)</p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {(selectedUser.restrictedColumns && selectedUser.restrictedColumns.length > 0) ? selectedUser.restrictedColumns.map(col => (
-                            <span key={col} className="px-2 py-0.5 bg-red-50 border border-red-100 text-red-600 rounded text-xs font-500 flex items-center gap-1">
-                              <Columns size={10} /> {col}
-                            </span>
-                          )) : (
-                            <span className="text-xs text-slate-500 italic">No restrictions</span>
-                          )}
-                        </div>
-                      </div>
-                      <div>
-                        <p className="text-xs text-slate-500 uppercase tracking-wide font-600 mb-1.5">Row-Level Security (RLS)</p>
-                        {selectedUser.rlsFilter ? (
-                          <div className="bg-slate-900 text-emerald-400 font-mono text-xs p-2 rounded-lg break-all">
-                            WHERE {selectedUser.rlsFilter}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-500 italic">Bypass all Row-Level Filters</span>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <div>
-                        <label htmlFor="usermanagement-schemas" className="text-xs text-slate-500 uppercase tracking-wide font-600 mb-1 block">Schemas (Comma separated)</label>
-                        <input id="usermanagement-schemas"
-                          type="text" value={editFormData.schemas} onChange={e => setEditFormData({ ...editFormData, schemas: e.target.value })}
-                          className="w-full text-xs border border-slate-200 rounded p-1.5 focus:ring-1 focus:ring-primary-500 outline-none" placeholder="e.g. Sales DB, HR DB"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="usermanagement-tables" className="text-xs text-slate-500 uppercase tracking-wide font-600 mb-1 block">Tables (Comma separated, * for all)</label>
-                        <input id="usermanagement-tables"
-                          type="text" value={editFormData.tables} onChange={e => setEditFormData({ ...editFormData, tables: e.target.value })}
-                          className="w-full text-xs border border-slate-200 rounded p-1.5 focus:ring-1 focus:ring-primary-500 outline-none" placeholder="e.g. sales, products"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="usermanagement-restricted-columns" className="text-xs text-slate-500 uppercase tracking-wide font-600 mb-1 block">Restricted Columns</label>
-                        <input id="usermanagement-restricted-columns"
-                          type="text" value={editFormData.columns} onChange={e => setEditFormData({ ...editFormData, columns: e.target.value })}
-                          className="w-full text-xs border border-red-200 bg-red-50/30 rounded p-1.5 focus:ring-1 focus:ring-red-400 outline-none" placeholder="e.g. salary, credit_card"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="usermanagement-rls-filter" className="text-xs text-slate-500 uppercase tracking-wide font-600 mb-1 block">RLS Filter (SQL WHERE Clause)</label>
-                        <textarea id="usermanagement-rls-filter"
-                          value={editFormData.rls} onChange={e => setEditFormData({ ...editFormData, rls: e.target.value })} rows={2}
-                          className="w-full text-xs font-mono border border-slate-200 bg-slate-50 rounded p-1.5 focus:ring-1 focus:ring-primary-500 outline-none" placeholder="e.g. store_id = 'S01' OR region = 'North'"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
           )}
+          {data.total > 0 && <Pagination page={filters.page} pageSize={filters.page_size} total={data.total} disabled={loading}
+            onPageChange={number => setFilters(f => ({ ...f, page: number }))} onPageSizeChange={page_size => setFilters(f => ({ ...f, page_size, page: 1 }))} />}
         </div>
       )}
+      {editing && <AccessDialog key={editing.user_id} user={editing} stores={stores.data ?? []} onClose={() => setEditing(null)} onDone={done} />}
+      {rejecting && <RejectDialog user={rejecting} onClose={() => setRejecting(null)} onDone={done} />}
+    </>
+  );
+}
 
-      {/* ─── TAB 2 & 3: PERMISSIONS & DATA SCOPE (Gữ nguyên) ──────────────────────── */}
-      {activeTab === 'permissions' && (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100">
-            <h3 className="text-sm font-600 text-slate-900">Role Permission Matrix</h3>
-            <p className="text-xs text-slate-500 mt-0.5">Application feature access control by role</p>
-          </div>
-          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Feature permissions">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="bg-slate-50">
-                  <th className="px-5 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide w-64">Feature</th>
-                  <th className="px-4 py-3 text-center text-xs font-600 text-red-600 uppercase tracking-wide">
-                    <span className="px-2 py-0.5 bg-red-100 text-red-700 rounded-full">Admin</span>
-                  </th>
-                  <th className="px-4 py-3 text-center text-xs font-600 text-sky-700 uppercase tracking-wide">
-                    <span className="px-2 py-0.5 bg-sky-100 text-sky-700 rounded-full">Manager</span>
-                  </th>
-                  <th className="px-4 py-3 text-center text-xs font-600 text-primary-600 uppercase tracking-wide">
-                    <span className="px-2 py-0.5 bg-primary-100 text-primary-700 rounded-full">Business User</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {permissions.map((row, i) => (
-                  <tr key={row.feature} className={`border-t border-slate-50 ${i % 2 === 0 ? '' : 'bg-slate-50/50'}`}>
-                    <td className="px-5 py-3 font-500 text-slate-700">{row.feature}</td>
-                    {['admin', 'manager', 'user'].map(role => {
-                      const allowed = row[role as 'admin' | 'manager' | 'user'];
-                      return (
-                        <td key={role} className="px-4 py-3 text-center">
-                          {allowed ? (
-                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 text-sm font-700">✓</span>
-                          ) : (
-                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-sm">—</span>
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
+const editable = ['STAFF', 'MANAGER'] as const;
+const roleBody = (matrix: RoleMatrix, role: RoleCode) => ({
+  features: Object.fromEntries(matrix.features.map(f => [f.key, f.roles[role]])), ...matrix.data[role],
+});
+
+function RoleRights({ view }: { view: 'features' | 'data' }) {
+  const { toast } = useFeedback();
+  const { data, setData, error, loading, reload } = useLoad(usersApi.roles);
+  const [draft, setDraft] = useState<RoleMatrix | null>(null);
+  const [saving, setSaving] = useState(false);
+  const matrix = draft ?? data;
+  const changed = data && draft ? editable.filter(role => JSON.stringify(roleBody(data, role)) !== JSON.stringify(roleBody(draft, role))) : [];
+
+  const setFeature = (key: string, role: RoleCode, on: boolean) => setDraft({
+    ...matrix!, features: matrix!.features.map(f => {
+      const linked = key === 'dashboard' && !on && ['dashboard_export', 'dashboard_global_pin'].includes(f.key);
+      return f.key === key || linked ? { ...f, roles: { ...f.roles, [role]: on } } : f;
+    }),
+  });
+  const setData2 = (field: 'aggregate_only' | 'sensitive_columns', role: RoleCode, name: string, on: boolean) => {
+    const current = matrix!.data[role][field];
+    setDraft({ ...matrix!, data: { ...matrix!.data, [role]: { ...matrix!.data[role], [field]: on ? [...current, name].sort() : current.filter(n => n !== name) } } });
+  };
+  const save = async () => {
+    setSaving(true);
+    try {
+      let latest = data!;
+      for (const role of changed) latest = await usersApi.saveRole(role, roleBody(draft!, role));
+      setData(latest);
+      setDraft(null);
+      toast('success', 'The rights were saved. They apply from the next request.');
+    } catch (err) {
+      toast('error', errorText(err));
+      void reload();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const table = (caption: string, rows: { key: string; name: string; isOn: (role: RoleCode) => boolean; blocked?: (role: RoleCode) => boolean; onChange: (role: RoleCode, on: boolean) => void }[]) => (
+    <section key={caption} className={`${card} overflow-hidden`}>
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <caption className="px-4 py-3 text-left text-sm font-600 text-slate-900">{caption}</caption>
+          <thead className="bg-slate-50"><tr><th scope="col" className={`${th} w-full`}>Right</th>{roles.map(r => <th key={r} scope="col" className={`${th} text-center`}>{roleNames[r]}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map(row => (
+              <tr key={row.key}>
+                <th scope="row" className={`${td} text-left font-400`}>{row.name}</th>
+                {roles.map(role => (
+                  <td key={role} className={`${td} text-center`}>
+                    <input type="checkbox" aria-label={`${row.name}: ${roleNames[role]}`} checked={row.isOn(role)} disabled={role === 'ADMIN' || saving || row.blocked?.(role)} onChange={e => row.onChange(role, e.target.checked)} />
+                  </td>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
 
-      {activeTab === 'data-scope' && (
-        <div className="space-y-4">
-          <div className="bg-white rounded-xl border border-slate-200 p-6">
-            <div className="mb-6">
-              <h3 className="text-base font-600 text-slate-900">Fine-Grained Data Security Policies</h3>
-              <p className="text-xs text-slate-500 mt-1 max-w-3xl leading-relaxed">
-                Overview of default data access policies per role. These policies dictate which databases, tables, and columns users can query via AI, and enforce Row-Level Security (RLS) to restrict data visibility. Admins can override these per user in the User Profile Drawer.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              {[
-                { role: 'System Administrator', color: 'border-red-200 bg-red-50', badge: 'bg-red-100 text-red-700', schema: 'All Databases (*)', table: 'All Tables (*)', column: 'No Restrictions', rls: 'Bypass all Filters' },
-                { role: 'Business Manager', color: 'border-sky-200 bg-sky-50', badge: 'bg-sky-100 text-sky-700', schema: 'Sales DB, Inventory DB', table: 'sales, inventory, stores', column: 'Restricted: employee_salary, margins', rls: "region_id IN ('assigned_regions')" },
-                { role: 'Business User', color: 'border-primary-200 bg-primary-50', badge: 'bg-primary-100 text-primary-700', schema: 'Sales DB (Views Only)', table: 'sales_aggregated_view', column: 'Restricted: customer_pii, costs', rls: "store_id IN ('assigned_stores')" },
-              ].map(item => (
-                <div key={item.role} className={`rounded-xl border p-5 ${item.color} flex flex-col`}>
-                  <div className="mb-4">
-                    <span className={`text-xs font-600 px-2 py-1 rounded-full ${item.badge}`}>{item.role}</span>
-                  </div>
-                  <div className="flex-1 space-y-3">
-                    <div>
-                      <p className="text-xs text-slate-500 uppercase tracking-wider font-600 mb-1">Schema & Table Access</p>
-                      <p className="text-xs font-500 text-slate-900 bg-white/60 px-2 py-1 rounded border border-white mb-1">{item.schema}</p>
-                      <p className="text-xs font-500 text-slate-900 bg-white/60 px-2 py-1 rounded border border-white">{item.table}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500 uppercase tracking-wider font-600 mb-1">Column Masking</p>
-                      <p className={`text-xs font-500 bg-white/60 px-2 py-1 rounded border border-white ${item.column.includes('Restricted') ? 'text-red-600' : 'text-slate-900'}`}>{item.column}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500 uppercase tracking-wider font-600 mb-1">Row-Level Filter (RLS)</p>
-                      <p className="text-xs font-mono font-500 text-slate-800 bg-white/60 px-2 py-1.5 rounded border border-white">{item.rls}</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+  return (
+    <>
+      <LoadState loading={loading} error={error} hasData={!!data} onRetry={() => void reload()} />
+      {matrix && view === 'features' && (
+        <>
+          <p className="text-sm text-slate-500">Rights belong to a role and apply to every account with that role. Administrators always have all of them.</p>
+          {[...new Set(matrix.features.map(f => f.group))].map(group => table(group, matrix.features.filter(f => f.group === group).map(f => ({
+            key: f.key, name: f.name, isOn: role => f.roles[role], onChange: (role, on) => setFeature(f.key, role, on),
+            blocked: role => ['dashboard_export', 'dashboard_global_pin'].includes(f.key) && !matrix.features.find(d => d.key === 'dashboard')!.roles[role],
+          }))))}
+        </>
+      )}
+      {matrix && view === 'data' && (
+        <>
+          <p className="text-sm text-slate-500">Stores and the document security level are set per account in the user list. The settings below belong to a role.</p>
+          {matrix.sensitive_columns.length
+            ? table('May read sensitive columns', matrix.sensitive_columns.map(name => ({ key: name, name, isOn: role => matrix.data[role].sensitive_columns.includes(name), onChange: (role, on) => setData2('sensitive_columns', role, name, on) })))
+            : <Notice>No column is marked as sensitive. Mark columns in Schema &amp; Metadata.</Notice>}
+          {table('Totals only: single rows are refused', matrix.tables.map(name => ({ key: name, name, isOn: role => matrix.data[role].aggregate_only.includes(name), onChange: (role, on) => setData2('aggregate_only', role, name, on) })))}
+        </>
+      )}
+      {changed.length > 0 && (
+        <div className="sticky bottom-0 bg-white border border-slate-200 rounded-xl shadow-lg p-3 flex flex-wrap items-center gap-3">
+          <span className="flex-1 text-sm text-slate-700">Unsaved changes for {changed.map(role => roleNames[role]).join(' and ')}</span>
+          <Button onClick={() => setDraft(null)} disabled={saving}>Discard</Button>
+          <Button variant="primary" onClick={() => void save()} disabled={saving}>{saving ? 'Saving...' : 'Save rights'}</Button>
         </div>
       )}
+    </>
+  );
+}
+
+export default function UserManagement({ currentUserId }: { currentUserId: number }) {
+  const [tab, setTab] = useState<Tab>('list');
+  const [pending, setPending] = useState(0);
+  const tabs = [['list', 'User List'], ['pending', `Pending Approvals${pending ? ` (${pending})` : ''}`], ['features', 'Feature Permissions'], ['data', 'Data Access Control']] as const;
+  return (
+    <div className={page}>
+      <Tabs<Tab> label="User administration" tabs={tabs} value={tab} onChange={setTab} />
+      {tab === 'list' || tab === 'pending'
+        ? <UserList key={tab} pendingOnly={tab === 'pending'} currentUserId={currentUserId} onPending={setPending} />
+        : <RoleRights key={tab} view={tab} />}
     </div>
   );
 }

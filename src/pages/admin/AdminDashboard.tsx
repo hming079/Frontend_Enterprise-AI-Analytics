@@ -1,220 +1,89 @@
-import { Users, Database, Zap, Activity, CheckCircle, XCircle, Clock, TrendingUp, Shield } from 'lucide-react';
-import {
-  AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, LineChart, Line
-} from 'recharts';
-import { activityData, aiUsageData } from '../../data/mock';
+import { useCallback, useState } from 'react';
+import { CheckCircle, MinusCircle, RefreshCw, XCircle } from 'lucide-react';
+import DailyChart from '../../components/DailyChart';
+import { Badge, Button, card, LoadState, page, Stat, statusTone, Tabs } from '../../components/ui';
+import { useLoad } from '../../hooks/useLoad';
+import { actionName, costText, monitorApi, ranges, sourceApi, type RangeName } from '../../lib/adminApi';
+import { compact, formatDateTime } from '../../lib/format';
 
-const kpis = [
-  { label: 'Total Users', value: '128', change: '+4 this week', icon: Users, color: 'text-primary-600', bg: 'bg-primary-50' },
-  { label: 'Active Users', value: '96', change: '75% active', icon: Activity, color: 'text-emerald-700', bg: 'bg-emerald-50' },
-  { label: 'Data Sources', value: '4', change: '3 healthy', icon: Database, color: 'text-sky-700', bg: 'bg-sky-50' },
-  { label: 'Queries Today', value: '1,284', change: '+12% vs yesterday', icon: TrendingUp, color: 'text-amber-700', bg: 'bg-amber-50' },
-  { label: 'AI Tokens Used', value: '2.4M', change: '68% of monthly limit', icon: Zap, color: 'text-rose-600', bg: 'bg-rose-50' },
-  { label: 'System Health', value: '99.9%', change: 'All systems operational', icon: Shield, color: 'text-teal-600', bg: 'bg-teal-50' },
-];
+const percent = (value: number | null) => (value === null ? 'Not measured' : `${(value * 100).toFixed(1)}%`);
 
-const healthItems = [
-  { name: 'PostgreSQL Database', status: 'healthy', latency: '4ms' },
-  { name: 'LLM Provider (Gemini)', status: 'healthy', latency: '320ms' },
-  { name: 'Vector Database (Qdrant)', status: 'healthy', latency: '12ms' },
-  { name: 'REST API Gateway', status: 'healthy', latency: '8ms' },
-  { name: 'HR Database (MySQL)', status: 'error', latency: 'timeout' },
-];
+export default function AdminDashboard({ onNavigate }: { onNavigate: (page: string) => void }) {
+  const [range, setRange] = useState<RangeName>('7d');
+  // Loaded separately, so a slow or broken service does not hide the statistics.
+  const stats = useLoad(useCallback(() => monitorApi.overview(range), [range]));
+  const health = useLoad(monitorApi.health);
+  const source = useLoad(sourceApi.get);
+  const refresh = () => { void stats.reload(); void health.reload(); void source.reload(); };
+  const s = stats.data;
+  const period = ranges.find(([id]) => id === range)![1].toLowerCase();
+  const down = health.data?.filter(h => h.status === 'down').length ?? 0;
 
-const recentActivity = [
-  { user: 'Nguyễn Văn A', action: 'Executed SQL Query', module: 'Text-to-SQL', status: 'success', time: '10:42 AM' },
-  { user: 'Trần Thị B', action: 'Uploaded document', module: 'Knowledge Base', status: 'success', time: '10:38 AM' },
-  { user: 'Lê Văn C', action: 'Login', module: 'Auth', status: 'success', time: '10:35 AM' },
-  { user: 'System', action: 'Schema sync completed', module: 'Data Sources', status: 'success', time: '10:30 AM' },
-  { user: 'Phạm Thị D', action: 'Query failed', module: 'Text-to-SQL', status: 'failed', time: '10:28 AM' },
-  { user: 'Hoàng Văn E', action: 'Exported report', module: 'Dashboard', status: 'success', time: '10:15 AM' },
-];
-
-const CustomTooltip = ({ active, payload, label }: any) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="bg-white border border-slate-200 rounded-lg shadow-lg px-3 py-2">
-        <p className="text-xs font-500 text-slate-700 mb-1">{label}</p>
-        {payload.map((p: any, i: number) => (
-          <p key={i} className="text-xs" style={{ color: p.color }}>{p.name}: {p.value}</p>
-        ))}
-      </div>
-    );
-  }
-  return null;
-};
-
-export default function AdminDashboard() {
   return (
-    <div className="p-4 md:p-6 space-y-6 animate-fade-in">
-      {/* Header */}
-      <div>
-        <div className="flex items-center gap-2 mb-1">
-          <Shield size={20} className="text-primary-600" />
-          <h2 className="text-xl font-700 text-slate-900">System Administration</h2>
-        </div>
-        <p className="text-sm text-slate-500">Monitor users, data sources, AI usage and platform health.</p>
+    <div className={page}>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex-1 min-w-52"><Tabs<RangeName> label="Period" tabs={ranges} value={range} onChange={setRange} /></div>
+        <Button onClick={refresh} disabled={stats.loading || health.loading}><RefreshCw size={13} />Refresh</Button>
       </div>
-
-      {/* KPI Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        {kpis.map(kpi => {
-          const Icon = kpi.icon;
-          return (
-            <div key={kpi.label} className="bg-white rounded-xl border border-slate-200 p-4 hover:shadow-sm transition-all">
-              <div className={`w-8 h-8 rounded-lg ${kpi.bg} flex items-center justify-center mb-3`}>
-                <Icon size={16} className={kpi.color} />
-              </div>
-              <div className="text-lg font-700 text-slate-900">{kpi.value}</div>
-              <div className="text-xs font-500 text-slate-600 mt-0.5">{kpi.label}</div>
-              <div className="text-xs text-slate-500 mt-0.5">{kpi.change}</div>
-            </div>
-          );
-        })}
+      <LoadState loading={stats.loading} error={stats.error} hasData={!!s} onRetry={() => void stats.reload()} />
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        {s && <Stat label="Total users" value={s.users.total.toLocaleString('en-US')} note={s.users.pending ? `${s.users.pending} waiting for approval` : undefined} />}
+        {s && <Stat label="Active users" value={s.users.active.toLocaleString('en-US')} note={`Did something, ${period}`} />}
+        <Stat label="Data source" value={source.error ? 'Unknown' : !source.data ? '...' : source.data.connected ? 'Connected' : 'Not connected'} note={source.data?.sources.find(x => x.is_active)?.name} />
+        {s && <Stat label="Queries today" value={s.queries_today.toLocaleString('en-US')} note="Text-to-SQL and documents" />}
+        {s && <Stat label="AI tokens used" value={compact(s.tokens)} note={`${costText(s.cost_usd, s.unpriced_calls)}, ${period}`} />}
+        <Stat label="System health" value={health.error ? 'Unknown' : !health.data ? 'Checking...' : down ? `${down} down` : 'All up'} />
       </div>
-
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* System Activity */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <div className="mb-5">
-            <h3 className="text-sm font-600 text-slate-900">System Activity Today</h3>
-            <p className="text-xs text-slate-500 mt-0.5">Queries, logins and AI requests by hour</p>
-          </div>
-          <div className="flex items-center gap-4 text-xs text-slate-500 mb-4">
-            <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-primary-600 rounded inline-block" />Queries</span>
-            <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-amber-600 rounded inline-block" />AI Requests</span>
-            <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-emerald-600 rounded inline-block" />Logins</span>
-          </div>
-          <ResponsiveContainer width="100%" height={180}>
-            <LineChart data={activityData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-              <XAxis dataKey="time" tick={{ fontSize: 12, fill: '#475569' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 12, fill: '#475569' }} axisLine={false} tickLine={false} />
-              <Tooltip content={<CustomTooltip />} />
-              <Line type="monotone" dataKey="queries" name="Queries" stroke="#1E40AF" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="ai" name="AI Requests" stroke="#D97706" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="logins" name="Logins" stroke="#059669" strokeWidth={2} dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
+      {s && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <DailyChart title="Questions per day" rows={s.daily} series={['text_to_sql', 'rag']} names={{ text_to_sql: 'Text-to-SQL', rag: 'Documents (RAG)' }} />
+          <DailyChart title="AI tokens per day" rows={s.daily} series={['tokens']} />
+          <DailyChart title="Sign-ins per day" rows={s.daily} series={['logins']} names={{ logins: 'Sign-ins' }} />
         </div>
-
-        {/* AI Token Usage */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <div className="flex items-center justify-between mb-5">
-            <div>
-              <h3 className="text-sm font-600 text-slate-900">AI Token Usage (7 days)</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Daily token consumption</p>
-            </div>
-            <div className="text-right">
-              <div className="text-sm font-700 text-slate-900">2.4M</div>
-              <div className="text-xs text-amber-700 font-500">68% of limit</div>
-            </div>
-          </div>
-          <ResponsiveContainer width="100%" height={180}>
-            <BarChart data={aiUsageData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-              <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#475569' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 12, fill: '#475569' }} axisLine={false} tickLine={false} tickFormatter={v => `${(v / 1000).toFixed(0)}K`} />
-              <Tooltip content={<CustomTooltip />} />
-              <Bar dataKey="tokens" name="Tokens" fill="#1E40AF" radius={[3, 3, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      {/* System Health + Metrics + Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* System Health */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <h3 className="text-sm font-600 text-slate-900 mb-4">System Health</h3>
-          <div className="space-y-3">
-            {healthItems.map(item => (
-              <div key={item.name} className="flex items-center gap-3">
-                {item.status === 'healthy' ? (
-                  <CheckCircle size={15} className="text-emerald-500 flex-shrink-0" />
-                ) : (
-                  <XCircle size={15} className="text-red-600 flex-shrink-0" />
-                )}
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-500 text-slate-900 truncate">{item.name}</p>
-                  <p className={`text-xs ${item.status === 'healthy' ? 'text-slate-500' : 'text-red-600'}`}>{item.latency}</p>
-                </div>
-                <span className={`text-xs font-600 px-1.5 py-0.5 rounded-full ${item.status === 'healthy' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
-                  {item.status === 'healthy' ? 'Healthy' : 'Error'}
-                </span>
-              </div>
+      )}
+      <div className="grid gap-4 lg:grid-cols-3 items-start">
+        <section className={card} aria-labelledby="health-title">
+          <h3 id="health-title" className="px-4 py-3 text-sm font-600 text-slate-900 border-b border-slate-100">Services</h3>
+          <div className="px-4 pt-3 empty:hidden"><LoadState loading={health.loading} error={health.error} hasData={!!health.data} onRetry={() => void health.reload()} /></div>
+          <ul className="divide-y divide-slate-100">
+            {health.data?.map(item => (
+              <li key={item.name} className="px-4 py-2.5 flex items-center gap-3">
+                <span className="flex-1 min-w-0 text-sm text-slate-900">{item.name}<span className="block text-xs text-slate-500 truncate" title={item.detail ?? ''}>{item.detail}{item.detail && item.latency_ms !== null && ', '}{item.latency_ms !== null && `${item.latency_ms} ms`}</span></span>
+                <Badge tone={item.status === 'up' ? 'green' : item.status === 'down' ? 'red' : 'gray'}>
+                  {item.status === 'up' ? <CheckCircle size={12} /> : item.status === 'down' ? <XCircle size={12} /> : <MinusCircle size={12} />}{{ up: 'Up', down: 'Down', off: 'Not set up' }[item.status]}
+                </Badge>
+              </li>
             ))}
-          </div>
-        </div>
-
-        {/* Quick Metrics */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <h3 className="text-sm font-600 text-slate-900 mb-4">Performance Metrics</h3>
-          <div className="space-y-4">
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-500">Query Success Rate</span>
-                <span className="font-600 text-slate-900">94.8%</span>
-              </div>
-              <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-emerald-500 rounded-full" style={{ width: '94.8%' }} />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-500">AI Self-Correction Rate</span>
-                <span className="font-600 text-slate-900">87.2%</span>
-              </div>
-              <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-primary-500 rounded-full" style={{ width: '87.2%' }} />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-500">Knowledge Base Coverage</span>
-                <span className="font-600 text-slate-900">76%</span>
-              </div>
-              <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-sky-500 rounded-full" style={{ width: '76%' }} />
-              </div>
-            </div>
-            <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-3">
-              <div className="bg-slate-50 rounded-lg p-3">
-                <div className="text-xs text-slate-500 mb-1">Avg Response</div>
-                <div className="text-base font-700 text-slate-900">1.82s</div>
-              </div>
-              <div className="bg-slate-50 rounded-lg p-3">
-                <div className="text-xs text-slate-500 mb-1">Uptime</div>
-                <div className="text-base font-700 text-slate-900">99.9%</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Recent Activity */}
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100">
-            <h3 className="text-sm font-600 text-slate-900">Recent Activity</h3>
-          </div>
-          <div className="divide-y divide-slate-50">
-            {recentActivity.map((item, i) => (
-              <div key={i} className="flex items-start gap-3 px-4 py-3">
-                <div className={`w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0 ${item.status === 'success' ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-500 text-slate-900">{item.user}</p>
-                  <p className="text-xs text-slate-500 truncate">{item.action}</p>
-                  <p className="text-xs text-slate-500">{item.module}</p>
-                </div>
-                <div className="flex items-center gap-1 text-xs text-slate-500 flex-shrink-0">
-                  <Clock size={9} />
-                  {item.time}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+          </ul>
+        </section>
+        {s && (
+          <section className={`${card} p-4`} aria-labelledby="quality-title">
+            <h3 id="quality-title" className="text-sm font-600 text-slate-900 mb-3">Text-to-SQL, {period}</h3>
+            <dl className="space-y-2.5 text-sm">
+              {[
+                ['Questions', s.sql.total.toLocaleString('en-US')], ['Success rate', percent(s.sql.success_rate)],
+                ['Self-correction rate', percent(s.sql.self_correction_rate)], ['Corrected automatically', s.sql.corrected.toLocaleString('en-US')],
+                ['Failed', s.sql.failed.toLocaleString('en-US')], ['Refused by access rules', s.sql.denied.toLocaleString('en-US')],
+                ['Average time', s.sql.average_ms === null ? 'Not measured' : `${(s.sql.average_ms / 1000).toFixed(2)} s`],
+              ].map(([label, value]) => <div key={label} className="flex justify-between gap-3"><dt className="text-slate-600">{label}</dt><dd className="font-500 text-slate-900 tabular-nums">{value}</dd></div>)}
+            </dl>
+            <p className="mt-3 text-xs text-slate-500">Success means the query ran. Whether the answer is right is measured by the benchmark.</p>
+          </section>
+        )}
+        {s && (
+          <section className={card} aria-labelledby="recent-title">
+            <div className="px-4 py-3 flex items-center border-b border-slate-100"><h3 id="recent-title" className="flex-1 text-sm font-600 text-slate-900">Recent activity</h3><button type="button" onClick={() => onNavigate('audit')} className="text-xs text-primary-700 hover:underline">Open audit logs</button></div>
+            <ul className="divide-y divide-slate-100">
+              {s.recent.map(item => (
+                <li key={item.log_id} className="px-4 py-2 flex items-center gap-3">
+                  <span className="flex-1 min-w-0 text-sm text-slate-900">{actionName(item.action)}<span className="block text-xs text-slate-500">{item.username ?? 'Unknown'}, {formatDateTime(item.created_at)}</span></span>
+                  <Badge tone={statusTone(item.status)}>{item.status.toLowerCase()}</Badge>
+                </li>
+              ))}
+              {!s.recent.length && <li className="p-6 text-center text-xs text-slate-500">No activity yet.</li>}
+            </ul>
+          </section>
+        )}
       </div>
     </div>
   );

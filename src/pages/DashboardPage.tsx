@@ -68,7 +68,7 @@ function orderedItems(data: Dashboard): LayoutItem[] {
   return [...saved, ...ids.filter(id => !saved.some(item => item.id === id)).map(id => ({ id, hidden: false }))];
 }
 
-export default function DashboardPage({ userName, onNavigate }: { userName: string; onNavigate: (page: string) => void }) {
+export default function DashboardPage({ userName, canExport, onNavigate }: { userName: string; canExport: boolean; onNavigate: (page: string) => void }) {
   const { toast } = useFeedback();
   const [filters, setFilters] = useState<DashboardFilters>({ from: '', to: '', store: '' });
   const [preset, setPreset] = useState<Preset>('all');
@@ -166,7 +166,7 @@ export default function DashboardPage({ userName, onNavigate }: { userName: stri
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <button type="button" aria-label="Refresh" title="Refresh" disabled={loading} onClick={() => void load(filters)} className={`${control} hover:bg-slate-50 disabled:opacity-50`}><RefreshCw size={13} className="my-0.5" /></button>
           <button type="button" aria-expanded={customizing} onClick={() => setCustomizing(c => !c)} className={`${control} flex items-center gap-1.5 font-500 hover:bg-slate-50`}><SlidersHorizontal size={13} />Customize</button>
-          <ExportButtons filters={filters} sections={['kpis', ...visible.map(i => i.id)]} disabled={loading} />
+          {canExport && <ExportButtons filters={filters} sections={['kpis', ...visible.map(i => i.id)]} disabled={loading} />}
         </div>
       </div>
 

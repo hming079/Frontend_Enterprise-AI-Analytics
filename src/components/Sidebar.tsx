@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Brain, BookOpen, BookMarked, FileText,
-  Users, Database, GitBranch, BarChart3, ScrollText,
+  Users, Database, GitBranch, ScrollText,
   ChevronLeft, ChevronRight, LogOut, Settings, Shield, Pin, History
 } from 'lucide-react';
 import Brand from './Brand';
@@ -32,7 +32,6 @@ const navItems: NavItem[] = [
   { id: 'users', label: 'Users & Roles', icon: Users, section: 'ADMINISTRATION', roles: ['admin'] },
   { id: 'data-sources', label: 'Data Sources', icon: Database, section: 'ADMINISTRATION', roles: ['admin'] },
   { id: 'schema', label: 'Schema & Metadata', icon: GitBranch, section: 'ADMINISTRATION', roles: ['admin'] },
-  // { id: 'stats', label: 'System Statistics', icon: BarChart3, section: 'ADMINISTRATION', roles: ['admin'] },
   { id: 'audit', label: 'Audit Logs', icon: ScrollText, section: 'ADMINISTRATION', roles: ['admin'] },
 ];
 
@@ -70,16 +69,18 @@ interface SidebarProps {
   mobileOpen: boolean;
   onToggleCollapse: () => void;
   userRole: UserRole;
+  /** Pages whose right was taken from the role are not listed. */
+  canAccess: (page: string) => boolean;
   userName: string;
   onLogout: () => void;
 }
 
 export default function Sidebar({
   currentPage, onNavigate, collapsed: collapsedOnDesktop, mobileOpen, onToggleCollapse,
-  userRole, userName, onLogout,
+  userRole, canAccess, userName, onLogout,
 }: SidebarProps) {
   const collapsed = collapsedOnDesktop && !mobileOpen;
-  const visibleItems = navItems.filter(i => i.roles.includes(userRole));
+  const visibleItems = navItems.filter(i => i.roles.includes(userRole) && canAccess(i.id));
 
   const grouped = sectionOrder.reduce<Record<string, NavItem[]>>((acc, s) => {
     const items = visibleItems.filter(i => i.section === s);

@@ -25,6 +25,8 @@ export type RagAnswer = AnswerDetails & {
   answer: string
   history_id: number | null
   conversation_id: string | null
+  /** For example: the answer could not be saved. */
+  warnings: string[]
 }
 
 export type KnowledgeBase = {

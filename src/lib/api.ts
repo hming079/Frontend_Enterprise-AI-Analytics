@@ -25,6 +25,8 @@ export type CurrentUser = {
   read_store_scopes: string[]
   manage_store_scopes: string[]
   permissions: string[]
+  /** Rights on sales data: text_to_sql, dashboard, dashboard_export, dashboard_global_pin */
+  features: string[]
   is_admin: boolean
 }
 

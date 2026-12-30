@@ -48,3 +48,15 @@ export const page = 'p-4 md:p-6 space-y-4 max-w-[1500px] mx-auto';
 export const th = 'px-4 py-2.5 text-left text-xs font-600 text-slate-600 whitespace-nowrap';
 export const td = 'px-4 py-3 text-sm text-slate-800 align-top';
 export const errorText = (error: unknown, fallback = 'Something went wrong. Try again.') => (error instanceof Error ? error.message : fallback);
+
+export function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className={`${card} p-4 min-w-0`}>
+      <div className="text-xs text-slate-500">{label}</div>
+      <div className={`mt-1 font-700 text-slate-900 break-words ${value.length > 12 ? 'text-base' : 'text-2xl'}`}>{value}</div>
+      {note && <div className="mt-1 text-xs text-slate-500">{note}</div>}
+    </div>
+  );
+}
+
+export const statusTone = (status: string): Tone => (status === 'SUCCESS' ? 'green' : status === 'DENIED' ? 'amber' : 'red');

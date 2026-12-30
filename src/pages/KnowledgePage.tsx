@@ -480,6 +480,7 @@ export default function KnowledgePage() {
 
     try {
       const data = await askQuestion(trimmed, selectedKb, activeConvId);
+      data.warnings.forEach(warning => toast('error', warning));
       const aiMsg: Message = {
         id: `${Date.now()}-a`,
         role: 'assistant',
@@ -502,7 +503,7 @@ export default function KnowledgePage() {
     } finally {
       setLoading(false);
     }
-  }, [activeConvId, loading, messages, refreshHistory, selectedKb]);
+  }, [activeConvId, loading, messages, refreshHistory, selectedKb, toast]);
 
   const handleFeedback = useCallback(async (msgId: string, historyId: number, rating: Feedback) => {
     try {

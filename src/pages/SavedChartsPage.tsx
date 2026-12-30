@@ -4,7 +4,7 @@ import ExportButtons from '../components/ExportButtons';
 import PinCard from '../components/PinCard';
 import { dashboardApi, type Pin } from '../lib/dashboard';
 
-export default function SavedChartsPage({ onNavigate }: { onNavigate: (page: string) => void }) {
+export default function SavedChartsPage({ canExport, onNavigate }: { canExport: boolean; onNavigate: (page: string) => void }) {
   const [pins, setPins] = useState<Pin[] | null>(null);
   const [error, setError] = useState('');
 
@@ -22,7 +22,7 @@ export default function SavedChartsPage({ onNavigate }: { onNavigate: (page: str
     <div className="p-4 md:p-6 space-y-5 max-w-[1500px] mx-auto">
       <div className="flex flex-wrap items-center gap-3">
         <p className="flex-1 min-w-60 text-sm text-slate-500">Charts pinned by you, and charts an administrator pinned for everyone. The data is read again each time.</p>
-        {!!pins?.length && <ExportButtons filters={null} sections={pins.map(p => p.pin_id)} />}
+        {canExport && !!pins?.length && <ExportButtons filters={null} sections={pins.map(p => p.pin_id)} />}
       </div>
       {error && <p role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{error} <button type="button" onClick={() => void load()} className="underline">Try again</button></p>}
       {!pins && !error && <p role="status" className="text-sm text-slate-500">Loading charts...</p>}

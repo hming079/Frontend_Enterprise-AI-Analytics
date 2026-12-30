@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
-import { aiUsageData } from './data/mock';
 import { clearToken, getCurrentUser, getStoredToken, storeToken, type CurrentUser, type LoginResponse, type UserRole } from './lib/api';
 
 // Layout
@@ -28,7 +27,6 @@ const DataSources = lazy(() => import('./pages/admin/DataSources'));
 const SchemaMetadata = lazy(() => import('./pages/admin/SchemaMetadata'));
 const KnowledgeBase = lazy(() => import('./pages/admin/KnowledgeBase'));
 const BusinessGlossary = lazy(() => import('./pages/admin/BusinessGlossary'));
-const AIUsage = lazy(() => import('./pages/admin/AIUsage'));
 const SystemSettings = lazy(() => import('./pages/admin/SystemSettings'));
 
 type AuthPage = 'login' | 'register' | 'forgot';
@@ -51,9 +49,7 @@ const pageConfigs: Record<string, PageConfig> = {
   'data-sources': { title: 'Data Sources', subtitle: 'Database Connections' },
   schema: { title: 'Schema & Metadata', subtitle: 'AI Semantic Configuration' },
   'kb-admin': { title: 'Knowledge Base', subtitle: 'Document Indexing & RAG' },
-  audit: { title: 'Audit Logs', subtitle: 'Query & Activity History' },
-  'ai-usage': { title: 'AI Usage Monitoring', subtitle: 'Token & Cost Tracking' },
-  stats: { title: 'System Statistics', subtitle: 'Platform Metrics' },
+  audit: { title: 'Audit Logs', subtitle: 'Activity, Tokens & Cost' },
   profile: { title: 'My Profile', subtitle: 'Account & Password' },
   settings: { title: 'System Settings', subtitle: 'Platform Configuration' },
 };
@@ -66,35 +62,6 @@ function AccessDenied() {
       </div>
       <h3 className="text-lg font-700 text-slate-900 mb-2">Access Restricted</h3>
       <p className="text-sm text-slate-500 text-center max-w-xs">You do not have permission to access this section. Contact your administrator for access.</p>
-    </div>
-  );
-}
-
-function StatsPage() {
-  const totalAiTokens = aiUsageData.reduce((total, day) => total + day.tokens, 0);
-  const totalLlmCost = aiUsageData.reduce((total, day) => total + day.cost, 0);
-
-  return (
-    <div className="p-4 md:p-6">
-      <h2 className="text-xl font-700 text-slate-900 mb-2">System Statistics</h2>
-      <p className="text-sm text-slate-500 mb-6">Platform-wide performance metrics and analytics.</p>
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        {[
-          { label: 'Total Queries (All Time)', value: '48,290' },
-          { label: 'Documents Indexed', value: '4 / 6' },
-          { label: 'Schema Tables Mapped', value: '12' },
-          { label: 'Active Integrations', value: '3' },
-          { label: 'Avg SQL Accuracy', value: '94.8%' },
-          { label: 'Total Users Created', value: '128' },
-          { label: 'AI Tokens Used (7 Days)', value: `${(totalAiTokens / 1000000).toFixed(2)}M` },
-          { label: 'LLM Cost (7 Days)', value: `$${totalLlmCost.toFixed(2)}` },
-        ].map(s => (
-          <div key={s.label} className="bg-white rounded-xl border border-slate-200 p-5">
-            <div className="text-2xl font-700 text-slate-900">{s.value}</div>
-            <div className="text-xs text-slate-500 mt-1">{s.label}</div>
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
@@ -117,7 +84,7 @@ export default function App() {
     setUserName(user.full_name || user.username);
     setIsAuthenticated(true);
     // Admin lands on their system dashboard; others on business dashboard
-    setCurrentPage(role === 'admin' ? 'admin' : 'dashboard');
+    setCurrentPage(role === 'admin' ? 'admin' : user.features.includes('dashboard') ? 'dashboard' : user.features.includes('text_to_sql') ? 'query' : 'knowledge');
   };
 
   useEffect(() => {
@@ -180,7 +147,7 @@ export default function App() {
   }
 
   // Access control
-  const adminOnlyPages = ['admin', 'users', 'data-sources', 'schema', 'kb-admin', 'audit', 'ai-usage', 'stats', 'settings'];
+  const adminOnlyPages = ['admin', 'users', 'data-sources', 'schema', 'kb-admin', 'audit', 'settings'];
   const managerPlusPages = ['kb-manage'];
 
   const canAccess = (page: string) => {
@@ -188,8 +155,13 @@ export default function App() {
     if (adminOnlyPages.includes(page) && !currentUser.is_admin) return false;
     if (managerPlusPages.includes(page) && currentUser.security_level < 2) return false;
     if (page === 'glossary' && !currentUser.is_admin && !currentUser.permissions.includes('glossary.manage')) return false;
+    if (page === 'knowledge' && !currentUser.is_admin && !currentUser.permissions.includes('rag.query')) return false;
+    if (['dashboard', 'saved'].includes(page)) return currentUser.features.includes('dashboard');
+    if (['query', 'history'].includes(page)) return currentUser.features.includes('text_to_sql');
     return true;
   };
+  const canPinGlobally = currentUser!.features.includes('dashboard_global_pin');
+  const canExport = currentUser!.features.includes('dashboard_export');
 
   const pageConfig = pageConfigs[currentPage] || { title: currentPage };
 
@@ -198,26 +170,24 @@ export default function App() {
 
     switch (currentPage) {
       // Workspace
-      case 'dashboard': return <DashboardPage userName={userName} onNavigate={handleNavigate} />;
-      case 'query': return <AIQueryPage canPinGlobally={currentUser!.is_admin} />;
+      case 'dashboard': return <DashboardPage userName={userName} canExport={canExport} onNavigate={handleNavigate} />;
+      case 'query': return <AIQueryPage canPinGlobally={canPinGlobally} />;
       case 'knowledge': return <KnowledgePage />;
       // Business tools
-      case 'saved': return <SavedChartsPage onNavigate={handleNavigate} />;
-      case 'history': return <QueryHistoryPage canPinGlobally={currentUser!.is_admin} />;
+      case 'saved': return <SavedChartsPage canExport={canExport} onNavigate={handleNavigate} />;
+      case 'history': return <QueryHistoryPage canPinGlobally={canPinGlobally} />;
       case 'kb-manage': return <KnowledgeBase user={currentUser} />;
       case 'glossary': return <BusinessGlossary />;
       case 'profile': return <ProfilePage user={currentUser!} onUpdated={user => { setCurrentUser(user); setUserName(user.full_name); }} />;
       // Admin
-      case 'admin': return <AdminDashboard />;
-      case 'users': return <UserManagement />;
+      case 'admin': return <AdminDashboard onNavigate={handleNavigate} />;
+      case 'users': return <UserManagement currentUserId={currentUser!.user_id} />;
       case 'data-sources': return <DataSources />;
       case 'schema': return <SchemaMetadata />;
       case 'kb-admin': return <KnowledgeBase user={currentUser} />;
       case 'audit': return <AuditLogsPage />;
-      case 'ai-usage': return <AIUsage />;
-      case 'stats': return <StatsPage />;
       case 'settings': return <SystemSettings />;
-      default: return <DashboardPage userName={userName} onNavigate={handleNavigate} />;
+      default: return <DashboardPage userName={userName} canExport={canExport} onNavigate={handleNavigate} />;
     }
   };
 
@@ -237,6 +207,7 @@ export default function App() {
         mobileOpen={mobileNavOpen}
         onToggleCollapse={() => setSidebarCollapsed(c => !c)}
         userRole={userRole}
+        canAccess={canAccess}
         userName={userName}
         onLogout={handleLogout}
       />

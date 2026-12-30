@@ -1,197 +1,155 @@
-import { useState } from 'react';
-import { Search, Filter, ChevronDown, X, Clock, CheckCircle, XCircle, RotateCcw, Eye, Code } from 'lucide-react';
-import { auditLogs } from '../../data/mock';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { ChevronDown, ChevronRight, Search } from 'lucide-react';
+import Pagination from '../../components/Pagination';
+import { Badge, card, LoadState, page, Stat, statusTone, Tabs, td, th } from '../../components/ui';
+import { useLoad } from '../../hooks/useLoad';
+import { actionName, costText, monitorApi, ranges, type AuditEntry, type RangeName } from '../../lib/adminApi';
+import { columnTitle, compact, formatDateTime } from '../../lib/format';
 
-type Status = 'all' | 'success' | 'failed' | 'corrected';
+const moduleNames: Record<string, string> = { text_to_sql: 'Text-to-SQL', rag: 'Documents (RAG)', embedding: 'Embeddings', benchmark: 'Benchmark' };
 
-const statusConfig = {
-  success: { label: 'Success', color: 'bg-emerald-100 text-emerald-700', icon: CheckCircle, iconColor: 'text-emerald-700' },
-  failed: { label: 'Failed', color: 'bg-red-100 text-red-700', icon: XCircle, iconColor: 'text-red-600' },
-  corrected: { label: 'Corrected', color: 'bg-amber-100 text-amber-700', icon: RotateCcw, iconColor: 'text-amber-700' },
-};
+function Details({ entry }: { entry: AuditEntry }) {
+  const { question, sql, citations, error, warnings, ...rest } = (entry.details ?? {}) as Record<string, unknown>;
+  const cited = (citations as { document: string; page: number }[] | undefined) ?? [];
+  const others = Object.entries(rest).filter(([, value]) => value !== null && value !== '' && !(Array.isArray(value) && !value.length));
+  return (
+    <div className="px-4 pb-4 pl-11 space-y-3 text-sm">
+      {question != null && <p className="text-slate-900 break-words"><span className="block text-xs text-slate-500">Question</span>{String(question)}</p>}
+      {error != null && <p className={`break-words ${entry.status === 'DENIED' ? 'text-amber-800' : 'text-red-700'}`}><span className="block text-xs text-slate-500">{entry.status === 'DENIED' ? 'Access warning' : 'Message'}</span>{String(error)}</p>}
+      {Array.isArray(warnings) && warnings.map(w => <p key={String(w)} className="text-amber-800">{String(w)}</p>)}
+      {sql != null && <pre tabIndex={0} aria-label="SQL" className="p-3 rounded-lg bg-slate-900 text-slate-100 text-xs overflow-x-auto whitespace-pre-wrap">{String(sql)}</pre>}
+      {cited.length > 0 && <div><span className="block text-xs text-slate-500">Sources</span><ul className="list-disc pl-5 text-slate-800">{cited.map((c, i) => <li key={i}>{c.document}, page {c.page}</li>)}</ul></div>}
+      <dl className="flex flex-wrap gap-x-6 gap-y-2">
+        {[['Address', entry.ip_address], ['Object', [entry.resource_type, entry.resource_id].filter(Boolean).join(' ')], ...others.map(([key, value]) => [columnTitle(key), typeof value === 'object' ? JSON.stringify(value) : String(value)])]
+          .filter(([, value]) => value).map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs text-slate-500">{label}</dt><dd className="text-slate-800 break-all">{value}</dd></div>)}
+      </dl>
+    </div>
+  );
+}
 
-export default function AuditLogsPage() {
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<Status>('all');
-  const [selectedLog, setSelectedLog] = useState<typeof auditLogs[0] | null>(null);
+function Logs() {
+  const [text, setText] = useState('');
+  const [filters, setFilters] = useState({ search: '', action: '', status: '', from: '', to: '', page: 1, page_size: 25 });
+  const { data, error, loading, reload } = useLoad(useCallback(() => monitorApi.audit(filters), [filters]));
+  const [open, setOpen] = useState<number | null>(null);
+  const set = (change: Partial<typeof filters>) => setFilters(f => ({ ...f, page: 1, ...change }));
+  const control = 'px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white';
 
-  const filtered = auditLogs.filter(log => {
-    const matchSearch = log.question.toLowerCase().includes(search.toLowerCase()) || log.user.toLowerCase().includes(search.toLowerCase());
-    const matchStatus = statusFilter === 'all' || log.status === statusFilter;
-    return matchSearch && matchStatus;
-  });
+  useEffect(() => {
+    const timer = setTimeout(() => setFilters(f => (f.search === text ? f : { ...f, search: text, page: 1 })), 300);
+    return () => clearTimeout(timer);
+  }, [text]);
 
   return (
-    <div className="p-4 md:p-6 animate-fade-in flex flex-col lg:flex-row gap-4 lg:h-full">
-      {/* Main table */}
-      <div className="flex-1 min-w-0 space-y-4">
-        <div>
-          <h2 className="text-xl font-700 text-slate-900">Query History</h2>
-          <p className="text-sm text-slate-500 mt-0.5">Complete history of AI-generated SQL queries and executions.</p>
+    <>
+      <div className="flex flex-wrap gap-2">
+        <div className="relative flex-1 min-w-56 max-w-sm">
+          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+          <input aria-label="Search logs" value={text} onChange={e => setText(e.target.value)} placeholder="Search by user or question..." className={`${control} w-full pl-9`} />
         </div>
-
-        {/* Filters */}
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="relative">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-            <input aria-label="Search questions or users"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search questions or users..."
-              className="pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40 w-64"
-            />
-          </div>
-
-          <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-1">
-            {(['all', 'success', 'failed', 'corrected'] as Status[]).map(s => (
-              <button
-                key={s}
-                onClick={() => setStatusFilter(s)}
-                className={`px-3 py-1 text-xs font-500 rounded-md transition-colors capitalize ${statusFilter === s ? 'bg-primary-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}
-              >
-                {s === 'all' ? 'All' : statusConfig[s].label}
-              </button>
-            ))}
-          </div>
-
-          <span className="ml-auto text-xs text-slate-500">{filtered.length} results</span>
-        </div>
-
-        {/* Table */}
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200">
-                  <th className="px-4 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">Timestamp</th>
-                  <th className="px-4 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">User</th>
-                  <th className="px-4 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">Question</th>
-                  <th className="px-4 py-3 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">Data Source</th>
-                  <th className="px-4 py-3 text-right text-xs font-600 text-slate-500 uppercase tracking-wide">Time</th>
-                  <th className="px-4 py-3 text-center text-xs font-600 text-slate-500 uppercase tracking-wide">Status</th>
-                  <th className="px-4 py-3 text-right text-xs font-600 text-slate-500 uppercase tracking-wide">Rows</th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map(log => {
-                  const cfg = statusConfig[log.status as keyof typeof statusConfig];
-                  const Icon = cfg.icon;
-                  return (
-                    <tr
-                      key={log.id}
-                      className={`border-t border-slate-50 hover:bg-slate-50 cursor-pointer transition-colors ${selectedLog?.id === log.id ? 'bg-primary-50' : ''}`}
-                      onClick={() => setSelectedLog(selectedLog?.id === log.id ? null : log)}
-                    >
-                      <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <Clock size={11} className="text-slate-500" />
-                          {log.timestamp}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 font-500 text-slate-900 whitespace-nowrap">{log.user}</td>
-                      <td className="px-4 py-3 max-w-[240px]">
-                        <span className="truncate block text-slate-700">{log.question}</span>
-                      </td>
-                      <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
-                        <span className="px-2 py-0.5 whitespace-nowrap bg-slate-100 text-slate-700 rounded text-xs font-500">{log.source}</span>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-slate-700">{log.execTime}</td>
-                      <td className="px-4 py-3 text-center">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-600 ${cfg.color}`}>
-                          <Icon size={10} className={cfg.iconColor} />
-                          {cfg.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-slate-700">{log.rows}</td>
-                      <td className="px-4 py-3">
-                        <button aria-label="View details" className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-600">
-                          <Eye size={12} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <select aria-label="Event" value={filters.action} onChange={e => set({ action: e.target.value })} className={`${control} max-w-60`}>
+          <option value="">All events</option>
+          {data?.actions.map(action => <option key={action} value={action}>{actionName(action)}</option>)}
+        </select>
+        <select aria-label="Status" value={filters.status} onChange={e => set({ status: e.target.value })} className={control}>
+          <option value="">All statuses</option>
+          {data?.statuses.map(status => <option key={status} value={status}>{columnTitle(status.toLowerCase())}</option>)}
+        </select>
+        <label className="flex items-center gap-1.5 text-xs text-slate-600">From<input type="date" value={filters.from} max={filters.to || undefined} onChange={e => set({ from: e.target.value })} className={control} /></label>
+        <label className="flex items-center gap-1.5 text-xs text-slate-600">To<input type="date" value={filters.to} min={filters.from || undefined} onChange={e => set({ to: e.target.value })} className={control} /></label>
       </div>
-
-      {/* Detail drawer */}
-      {selectedLog && (
-        <div className="w-full lg:w-80 flex-shrink-0 bg-white border border-slate-200 rounded-xl overflow-hidden animate-slide-down flex flex-col">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
-            <span className="text-xs font-600 text-slate-900">Query Detail</span>
-            <button aria-label="Close" onClick={() => setSelectedLog(null)} className="p-1 rounded-lg hover:bg-slate-100 text-slate-500">
-              <X size={14} />
-            </button>
-          </div>
-          <div className="overflow-y-auto flex-1 p-4 space-y-4">
-            <div>
-              <p className="text-xs font-600 text-slate-500 uppercase tracking-wide">Question</p>
-              <p className="text-sm text-slate-900 mt-1 leading-relaxed">"{selectedLog.question}"</p>
-            </div>
-            <div className="flex items-center gap-4">
-              <div>
-                <p className="text-xs font-600 text-slate-500 uppercase tracking-wide">User</p>
-                <p className="text-xs font-500 text-slate-900 mt-1">{selectedLog.user}</p>
-              </div>
-              <div>
-                <p className="text-xs font-600 text-slate-500 uppercase tracking-wide">Status</p>
-                <div className="mt-1">
-                  {(() => {
-                    const cfg = statusConfig[selectedLog.status as keyof typeof statusConfig];
-                    const Icon = cfg.icon;
+      <LoadState loading={loading} error={error} hasData={!!data} onRetry={() => void reload()} />
+      {data && (
+        <div className={`${card} overflow-hidden`}>
+          {!data.items.length ? <p className="p-10 text-center text-sm text-slate-500">No matching log.</p> : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-slate-50"><tr>{['Time', 'User', 'Event', 'Status', 'Time taken', 'Tokens'].map(h => <th key={h} scope="col" className={th}>{h}</th>)}</tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {data.items.map(entry => {
+                    const expanded = open === entry.log_id;
+                    const question = entry.details?.question;
                     return (
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-600 ${cfg.color}`}>
-                        <Icon size={10} className={cfg.iconColor} />
-                        {cfg.label}
-                      </span>
+                      <Fragment key={entry.log_id}>
+                        <tr>
+                          <td className={`${td} whitespace-nowrap`}>
+                            <button type="button" aria-expanded={expanded} aria-label={`Details of entry ${entry.log_id}`} onClick={() => setOpen(expanded ? null : entry.log_id)} className="flex items-center gap-2 text-left">
+                              {expanded ? <ChevronDown size={14} className="text-slate-500" /> : <ChevronRight size={14} className="text-slate-500" />}{formatDateTime(entry.created_at)}
+                            </button>
+                          </td>
+                          <td className={td}>{entry.username ?? (entry.details?.username ? `${String(entry.details.username)} (not signed in)` : 'Unknown')}</td>
+                          <td className={td}>{actionName(entry.action)}{question != null && <span className="block text-xs text-slate-500 max-w-md truncate">{String(question)}</span>}</td>
+                          <td className={td}><Badge tone={statusTone(entry.status)}>{entry.status.toLowerCase()}</Badge></td>
+                          <td className={`${td} tabular-nums whitespace-nowrap`}>{entry.latency_ms === null ? '' : `${(entry.latency_ms / 1000).toFixed(2)} s`}</td>
+                          <td className={`${td} tabular-nums`}>{entry.tokens?.toLocaleString('en-US') ?? ''}</td>
+                        </tr>
+                        {expanded && <tr className="!border-t-0"><td colSpan={6}><Details entry={entry} /></td></tr>}
+                      </Fragment>
                     );
-                  })()}
-                </div>
-              </div>
+                  })}
+                </tbody>
+              </table>
             </div>
-            <div>
-              <p className="text-xs font-600 text-slate-500 uppercase tracking-wide">Generated SQL</p>
-              <div className="mt-1 bg-slate-900 rounded-lg p-3 overflow-x-auto" tabIndex={0} role="region" aria-label="Generated SQL">
-                <code className="text-xs font-mono text-slate-200 leading-relaxed whitespace-pre">{selectedLog.sql}</code>
-              </div>
-            </div>
-            {selectedLog.status === 'corrected' && (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
-                <p className="text-xs font-600 text-amber-700 uppercase tracking-wide">AI Correction Note</p>
-                <p className="text-xs text-amber-700 mt-1 leading-relaxed">SQL corrected because the requested field did not exist in the selected schema. Column name was automatically mapped via semantic metadata.</p>
-              </div>
-            )}
-            {selectedLog.status === 'failed' && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200">
-                <p className="text-xs font-600 text-red-700 uppercase tracking-wide">Error</p>
-                <p className="text-xs text-red-700 mt-1">Query execution failed: table 'monthly_comparison' does not exist. Please rephrase the question or contact your data administrator.</p>
-              </div>
-            )}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-slate-50 rounded-lg p-3">
-                <p className="text-xs font-600 text-slate-500 uppercase">Exec Time</p>
-                <p className="text-sm font-600 text-slate-900 mt-0.5 font-mono">{selectedLog.execTime}</p>
-              </div>
-              <div className="bg-slate-50 rounded-lg p-3">
-                <p className="text-xs font-600 text-slate-500 uppercase">Rows</p>
-                <p className="text-sm font-600 text-slate-900 mt-0.5 font-mono">{selectedLog.rows}</p>
-              </div>
-            </div>
-            <div>
-              <p className="text-xs font-600 text-slate-500 uppercase tracking-wide">Data Source</p>
-              <p className="text-xs text-slate-700 mt-1">{selectedLog.source}</p>
-            </div>
-            <div>
-              <p className="text-xs font-600 text-slate-500 uppercase tracking-wide">Timestamp</p>
-              <p className="text-xs text-slate-700 mt-1">{selectedLog.timestamp}</p>
-            </div>
-          </div>
+          )}
+          {data.total > 0 && <Pagination page={filters.page} pageSize={filters.page_size} total={data.total} disabled={loading}
+            onPageChange={number => setFilters(f => ({ ...f, page: number }))} onPageSizeChange={page_size => set({ page_size })} />}
         </div>
       )}
+    </>
+  );
+}
+
+function Statistics() {
+  const [range, setRange] = useState<RangeName>('30d');
+  const { data, error, loading, reload } = useLoad(useCallback(() => monitorApi.usage(range), [range]));
+  const accuracy = data?.system.sql_accuracy;
+  const table = (title: string, first: string, rows: { key: string; name: string; note?: string; row: NonNullable<typeof data>['by_user'][number] | NonNullable<typeof data>['by_model'][number] }[]) => (
+    <section className={`${card} overflow-hidden`}>
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <caption className="px-4 py-3 text-left text-sm font-600 text-slate-900">{title}</caption>
+          <thead className="bg-slate-50"><tr>{[first, 'Calls', 'Input tokens', 'Output tokens', 'Errors', 'Average time', 'Cost'].map(h => <th key={h} scope="col" className={th}>{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map(({ key, name, note, row }) => (
+              <tr key={key} className="tabular-nums">
+                <td className={td}>{name}{note && <span className="block text-xs text-slate-500">{note}</span>}</td>
+                <td className={td}>{row.calls.toLocaleString('en-US')}</td><td className={td}>{row.prompt_tokens.toLocaleString('en-US')}</td><td className={td}>{row.completion_tokens.toLocaleString('en-US')}</td>
+                <td className={td}>{row.errors.toLocaleString('en-US')}</td><td className={td}>{row.average_ms === null ? '' : `${(row.average_ms / 1000).toFixed(2)} s`}</td><td className={td}>{costText(row.cost_usd, row.unpriced_calls)}</td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={7} className="p-8 text-center text-sm text-slate-500">No AI call in this period.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+  return (
+    <>
+      <LoadState loading={loading} error={error} hasData={!!data} onRetry={() => void reload()} />
+      {data && (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
+            <Stat label="Total queries" value={data.system.total_queries.toLocaleString('en-US')} note="All time" />
+            <Stat label="Documents indexed" value={`${data.system.documents_indexed} / ${data.system.documents}`} note={`${data.system.chunks.toLocaleString('en-US')} passages`} />
+            <Stat label="SQL accuracy" value={accuracy ? `${(accuracy.value * 100).toFixed(1)}%` : 'Not measured'} note={accuracy ? `Benchmark of ${accuracy.cases} questions, ${formatDateTime(accuracy.completed_at)}` : 'Run the benchmark to measure it'} />
+            <Stat label="AI tokens" value={compact(data.totals.prompt_tokens + data.totals.completion_tokens)} note={ranges.find(([id]) => id === range)![1]} />
+            <Stat label="LLM cost" value={costText(data.totals.cost_usd, data.totals.unpriced_calls)} note={data.totals.unpriced_calls ? 'Set prices in System Settings' : undefined} />
+          </div>
+          <Tabs<RangeName> label="Period" tabs={ranges} value={range} onChange={setRange} />
+          {table('By model', 'Model', data.by_model.map(row => ({ key: `${row.module}/${row.provider}/${row.model}`, name: row.model, note: moduleNames[row.module] ?? row.module, row })))}
+          {table('By user', 'User', data.by_user.map(row => ({ key: row.username, name: row.username, row })))}
+        </>
+      )}
+    </>
+  );
+}
+
+export default function AuditLogsPage() {
+  const [tab, setTab] = useState<'logs' | 'stats'>('logs');
+  return (
+    <div className={page}>
+      <Tabs<'logs' | 'stats'> label="Audit" tabs={[['logs', 'Audit Logs'], ['stats', 'System Statistics']]} value={tab} onChange={setTab} />
+      {tab === 'logs' ? <Logs /> : <Statistics />}
     </div>
   );
 }
