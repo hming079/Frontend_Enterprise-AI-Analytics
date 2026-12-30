@@ -15,6 +15,8 @@ export interface ChartReportConfig {
     type: ReportChartType;
     x_axis: string;
     y_axis: string[];
+    x_labels?: string[];
+    descending_time?: boolean;
 }
 
 export interface ReportTemplate {
@@ -36,6 +38,8 @@ export interface QueryResponse {
     data: QueryResultData;
     status: string;
     suggested_chart_type: SuggestedChartType;
+    chart_reason?: string | null;
+    warnings?: string[];
     report_template: ReportTemplate;
     selected_model?: string | null;
     confidence?: number | null;

@@ -1,5 +1,7 @@
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 
+export type UserRole = 'user' | 'manager' | 'admin'
+
 export type LoginResponse = {
   access_token: string
   token_type: 'bearer'

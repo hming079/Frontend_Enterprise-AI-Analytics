@@ -1,10 +1,10 @@
 import {
   LayoutDashboard, Brain, BookOpen, BookMarked, FileText,
   Users, Database, GitBranch, BarChart3, ScrollText,
-  ChevronLeft, ChevronRight, LogOut, Settings, Shield
+  ChevronLeft, ChevronRight, LogOut, Settings, Shield, Pin, History
 } from 'lucide-react';
 import Brand from './Brand';
-import type { UserRole } from '../data/mock';
+import type { UserRole } from '../lib/api';
 
 interface NavItem {
   id: string;
@@ -19,6 +19,9 @@ const navItems: NavItem[] = [
   { id: 'dashboard', label: 'Overview Dashboard', icon: LayoutDashboard, section: 'WORKSPACE', roles: ['user', 'manager', 'admin'] },
   { id: 'query', label: 'AI Data Query', icon: Brain, section: 'WORKSPACE', roles: ['user', 'manager', 'admin'] },
   { id: 'knowledge', label: 'Knowledge Assistant', icon: BookOpen, section: 'WORKSPACE', roles: ['user', 'manager', 'admin'] },
+
+  { id: 'saved', label: 'Saved Analytics', icon: Pin, section: 'WORKSPACE', roles: ['user', 'manager', 'admin'] },
+  { id: 'history', label: 'Query History', icon: History, section: 'WORKSPACE', roles: ['user', 'manager', 'admin'] },
 
   // KNOWLEDGE MANAGEMENT — manager + admin
   { id: 'kb-manage', label: 'Knowledge Base', icon: BookMarked, section: 'KNOWLEDGE MANAGEMENT', roles: ['manager', 'admin'] },

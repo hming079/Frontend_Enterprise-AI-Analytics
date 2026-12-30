@@ -1,14 +1,10 @@
 // src/pages/AIQueryPage.tsx
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
-  Brain, Send, ChevronRight, Copy, Pin, Download, ThumbsUp, ThumbsDown,
+  Archive, ArchiveRestore, Brain, Send, ChevronRight, Copy, Pencil, Pin, Download,
   CheckCircle, XCircle, RotateCcw, Play, Clock, Plus, Search, MoreHorizontal,
-  Trash2, Star, Code, BarChart3, Table, Sparkles, X, ChevronDown, AlertTriangle
+  Trash2, Code, BarChart3, Table, Sparkles, X, AlertTriangle
 } from 'lucide-react';
-import {
-  BarChart, Bar, LineChart, Line, PieChart, Pie,
-  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
-} from 'recharts';
 import {
   useTextToSqlQuery,
   type QueryResponse,
@@ -16,7 +12,10 @@ import {
   type SuggestedChartType,
 } from '../hooks/useTextToSqlQuery';
 import { useFeedback } from '../components/Feedback';
-import { getStoredToken, sqlConversationsApi } from '../lib/api';
+import Modal from '../components/Modal';
+import PinDialog from '../components/PinDialog';
+import ResultChart, { ResultTable } from '../components/ResultChart';
+import { getStoredToken, sqlConversationsApi, type ConversationStatus } from '../lib/api';
 
 // ─── Config & Conversations API ──────────────────────────────────────────────
 
@@ -24,9 +23,7 @@ interface HistoryItem {
   id: string;
   question: string;
   time: string;
-  status: 'success' | 'corrected' | 'failed';
-  pinned: boolean;
-  response?: QueryResponse;
+  turns: number;
 }
 
 interface Session {
@@ -46,7 +43,8 @@ interface Session {
   requiresReview?: boolean;
   correctionHistoryCount: number;
   pinned: boolean;
-  pinnedDashboard?: string;
+  chartReason?: string | null;
+  warnings: string[];
 }
 
 interface ConversationTurn {
@@ -61,17 +59,13 @@ interface ConversationTurn {
 type ChartChoice = 'auto' | 'bar' | 'line' | 'pie' | 'kpi_card' | 'table';
 type ProcessStep = 'idle' | 'submitting' | 'executing' | 'visualizing' | 'done' | 'error';
 
-const availableDatabases = [
-  { id: 'business-db', name: 'Maven Toys Demo', type: 'PostgreSQL' },
-];
-
 const suggestions = [
-  'Revenue by store this quarter?',
-  'Top 10 best-selling products this month?',
-  'Compare revenue this month vs last month?',
-  'Which product had the largest revenue decline?',
-  'Which store performed best in Q4?',
-  'Total revenue by product category?',
+  'Total revenue in 2023',
+  'Revenue by category',
+  'Monthly revenue trend',
+  'Top 10 best-selling products',
+  'Which store sold the most units last quarter?',
+  'Current stock by store',
 ];
 
 const processSteps: { id: Exclude<ProcessStep, 'idle' | 'done' | 'error'>; label: string; detail: string }[] = [
@@ -80,22 +74,11 @@ const processSteps: { id: Exclude<ProcessStep, 'idle' | 'done' | 'error'>; label
   { id: 'visualizing', label: 'Building report template', detail: 'Mapping suggested_chart_type and columns' },
 ];
 
-const COLORS = ['#1E40AF', '#D97706', '#0284C7', '#059669', '#64748B', '#BE185D'];
-
-function toNumber(val: unknown): number | null {
-  if (typeof val === 'number' && Number.isFinite(val)) return val;
-  if (typeof val === 'string' && val.trim() !== '') {
-    const n = Number(val);
-    return Number.isFinite(n) ? n : null;
-  }
-  return null;
-}
-
 function formatTimeLabel(iso?: string): string {
   if (!iso) return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
 }
 
 function responseToSession(
@@ -120,38 +103,13 @@ function responseToSession(
     reviewReason: resp.review_reason,
     requiresReview: resp.requires_review,
     correctionHistoryCount: resp.correction_history?.length ?? 0,
+    chartReason: resp.chart_reason,
+    warnings: resp.warnings ?? [],
     pinned,
   };
 }
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
-
-function StatusBadge({ status }: { status: HistoryItem['status'] }) {
-  const cfg = {
-    success: { label: 'Executed', cls: 'bg-emerald-100 text-emerald-700' },
-    corrected: { label: 'Auto-corrected', cls: 'bg-amber-100 text-amber-700' },
-    failed: { label: 'Failed', cls: 'bg-red-100 text-red-700' },
-  }[status];
-  return (
-    <span className={`inline-block px-1.5 py-0.5 rounded text-xs font-500 ${cfg.cls}`}>
-      {cfg.label}
-    </span>
-  );
-}
-
-function ChartTooltip({ active, payload, label }: any) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="bg-white border border-slate-200 rounded-lg shadow px-3 py-2 text-xs">
-      <p className="font-500 text-slate-700 mb-1">{String(label ?? '')}</p>
-      {payload.map((entry: any, idx: number) => (
-        <p key={idx} className="text-primary-600">
-          {entry.name}: {typeof entry.value === 'number' ? entry.value.toLocaleString() : String(entry.value)}
-        </p>
-      ))}
-    </div>
-  );
-}
 
 function ErrorBanner({ error, onRetry }: { error: QueryApiError; onRetry?: () => void }) {
   const badge =
@@ -198,10 +156,14 @@ interface HistoryDrawerProps {
   items: HistoryItem[];
   onSelectItem: (item: HistoryItem) => void;
   onDeleteItem: (id: string) => void;
+  onRenameItem: (item: HistoryItem) => void;
+  onArchiveItem: (id: string) => void;
+  view: ConversationStatus;
+  onViewChange: (view: ConversationStatus) => void;
   activeId: string | null;
 }
 
-function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activeId }: HistoryDrawerProps) {
+function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, onRenameItem, onArchiveItem, view, onViewChange, activeId }: HistoryDrawerProps) {
   const [search, setSearch] = useState('');
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
 
@@ -249,6 +211,15 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
           </div>
         </div>
 
+        <div className="flex border-b border-slate-100 text-xs" role="group" aria-label="Conversations">
+          {(['ACTIVE', 'ARCHIVED'] as const).map(value => (
+            <button key={value} type="button" aria-pressed={view === value} onClick={() => onViewChange(value)}
+              className={`flex-1 py-2 border-b-2 ${view === value ? 'border-primary-600 text-primary-700 font-500' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+              {value === 'ACTIVE' ? 'Active' : 'Archived'}
+            </button>
+          ))}
+        </div>
+
         <div className="flex-1 overflow-y-auto py-2">
           {filtered.length ? (
             <div className="space-y-0.5 px-1.5">
@@ -264,13 +235,10 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
                         }`}>
                         {item.question}
                       </p>
-                      {item.pinned && (
-                        <Star size={10} className="text-amber-400 flex-shrink-0 mt-0.5 fill-current" />
-                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-slate-500">{item.time}</span>
-                      <StatusBadge status={item.status} />
+                      <span className="text-xs text-slate-500">{item.turns} {item.turns === 1 ? 'question' : 'questions'}</span>
                     </div>
                   </button>
 
@@ -291,6 +259,18 @@ function HistoryDrawer({ open, onClose, items, onSelectItem, onDeleteItem, activ
                         className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-slate-50 text-left text-slate-700"
                       >
                         <ChevronRight size={12} /> Open
+                      </button>
+                      <button
+                        onClick={() => { onRenameItem(item); setMenuOpenId(null); }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-slate-50 text-left text-slate-700"
+                      >
+                        <Pencil size={12} /> Rename
+                      </button>
+                      <button
+                        onClick={() => { onArchiveItem(item.id); setMenuOpenId(null); }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-slate-50 text-left text-slate-700"
+                      >
+                        {view === 'ACTIVE' ? <><Archive size={12} /> Archive</> : <><ArchiveRestore size={12} /> Restore</>}
                       </button>
                       <button
                         onClick={() => { onDeleteItem(item.id); setMenuOpenId(null); }}
@@ -379,150 +359,27 @@ function ProcessingTimeline({
   );
 }
 
-// ─── Dynamic Chart Renderer ────────────────────────────────────────────────────
-
-function DynamicChart({ session, choice }: { session: Session; choice: ChartChoice }) {
-  const { columns, rows, suggestedChartType, reportTemplate } = session;
-
-  if (!rows.length || !columns.length) {
-    return (
-      <div className="py-10 text-center text-xs text-slate-500">
-        No data to chart.
-      </div>
-    );
-  }
-
-  const effectiveType: ChartChoice = choice === 'auto' ? suggestedChartType : choice;
-
-  if (effectiveType === 'kpi_card') {
-    const col = columns[0];
-    const val = rows[0]?.[col];
-    return (
-      <div className="py-8 px-6 bg-slate-50 rounded-xl border border-slate-100 text-center">
-        <p className="text-xs uppercase tracking-wider text-slate-500 mb-2">{col}</p>
-        <p className="text-3xl font-600 text-primary-700">
-          {typeof val === 'number' ? val.toLocaleString() : String(val ?? '')}
-        </p>
-      </div>
-    );
-  }
-
-  const templateChart = reportTemplate?.chart;
-  const numericCols = columns.filter(c => rows.some(r => toNumber(r[c]) !== null));
-  const categoryCols = columns.filter(c => !numericCols.includes(c));
-
-  const xAxis =
-    templateChart?.x_axis && columns.includes(templateChart.x_axis)
-      ? templateChart.x_axis
-      : categoryCols[0] ?? columns[0];
-
-  const yAxes =
-    templateChart?.y_axis?.filter(c => columns.includes(c)).length
-      ? templateChart.y_axis.filter(c => columns.includes(c))
-      : numericCols.slice(0, 1);
-
-  const chartData = rows.map((row, idx) => {
-    const item: Record<string, unknown> = {
-      __label: String(row[xAxis] ?? `Row ${idx + 1}`),
-    };
-    for (const y of yAxes) {
-      item[y] = toNumber(row[y]) ?? 0;
-    }
-    return item;
-  });
-
-  if (!yAxes.length || effectiveType === 'table') {
-    return (
-      <div className="py-6 text-center text-xs text-slate-500">
-        Tabular result ({rows.length} rows). Switch to the <strong>Table</strong> tab for details.
-      </div>
-    );
-  }
-
-  const primaryY = yAxes[0];
-
-  if (effectiveType === 'line') {
-    return (
-      <ResponsiveContainer width="100%" height={240}>
-        <LineChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 32 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-          <XAxis dataKey="__label" tick={{ fontSize: 12, fill: '#475569' }} angle={-20} textAnchor="end" interval={0} />
-          <YAxis tick={{ fontSize: 12, fill: '#475569' }} />
-          <Tooltip content={<ChartTooltip />} />
-          {yAxes.map((y, idx) => (
-            <Line
-              key={y}
-              type="monotone"
-              dataKey={y}
-              name={y}
-              stroke={COLORS[idx % COLORS.length]}
-              strokeWidth={2}
-              dot={{ r: 3 }}
-            />
-          ))}
-        </LineChart>
-      </ResponsiveContainer>
-    );
-  }
-
-  if (effectiveType === 'pie') {
-    return (
-      <ResponsiveContainer width="100%" height={240}>
-        <PieChart>
-          <Pie
-            data={chartData}
-            dataKey={primaryY}
-            nameKey="__label"
-            cx="50%"
-            cy="50%"
-            outerRadius={85}
-            label={({ name, percent }) => `${name} (${((percent ?? 0) * 100).toFixed(0)}%)`}
-          >
-            {chartData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-          </Pie>
-          <Tooltip content={<ChartTooltip />} />
-        </PieChart>
-      </ResponsiveContainer>
-    );
-  }
-
-  return (
-    <ResponsiveContainer width="100%" height={240}>
-      <BarChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 32 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-        <XAxis dataKey="__label" tick={{ fontSize: 12, fill: '#475569' }} angle={-20} textAnchor="end" interval={0} />
-        <YAxis tick={{ fontSize: 12, fill: '#475569' }} />
-        <Tooltip content={<ChartTooltip />} />
-        {yAxes.map((y, idx) => (
-          <Bar key={y} dataKey={y} name={y} fill={COLORS[idx % COLORS.length]} radius={[4, 4, 0, 0]}>
-            {yAxes.length === 1 && chartData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-          </Bar>
-        ))}
-      </BarChart>
-    </ResponsiveContainer>
-  );
-}
-
 // ─── Query Result ─────────────────────────────────────────────────────────────
 
 function QueryResult({
   session,
   elapsedMs,
   onRerun,
-  onTogglePin,
+  onPinned,
+  canPinGlobally,
 }: {
   session: Session;
   elapsedMs: number | null;
   onRerun: (q: string) => void;
-  onTogglePin: (dashboardName?: string) => void;
+  onPinned: () => void;
+  canPinGlobally: boolean;
 }) {
   const [tab, setTab] = useState<'chart' | 'table' | 'sql'>('chart');
   const [chartChoice, setChartChoice] = useState<ChartChoice>('auto');
   const [copied, setCopied] = useState(false);
-  const [pinMenuOpen, setPinMenuOpen] = useState(false);
-  const pinMenuRef = useRef<HTMLDivElement>(null);
-
-  const dashboards = ['Executive Overview', 'Sales Performance', 'Marketing Analytics'];
+  const [pinning, setPinning] = useState(false);
+  const answered = session.status === 'selected' || session.status === 'corrected';
+  const chartType = chartChoice === 'auto' ? session.suggestedChartType : chartChoice;
   const tableColumns = session.reportTemplate?.table?.columns?.length
     ? session.reportTemplate.table.columns
     : session.columns;
@@ -530,16 +387,6 @@ function QueryResult({
   useEffect(() => {
     setChartChoice('auto');
   }, [session.queryId, session.question]);
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (pinMenuRef.current && !pinMenuRef.current.contains(e.target as Node)) {
-        setPinMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
 
   const copySql = () => {
     if (!session.sql) return;
@@ -550,12 +397,16 @@ function QueryResult({
 
   const exportCsv = () => {
     if (!session.rows.length || !tableColumns.length) return;
-    const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    // A leading =, +, - or @ would run as a formula in a spreadsheet; numbers are safe.
+    const escape = (v: unknown) => {
+      const text = String(v ?? '');
+      return `"${(/^[=+\-@\t\r]/.test(text) && Number.isNaN(Number(text)) ? `'${text}` : text).replace(/"/g, '""')}"`;
+    };
     const csv = [
       tableColumns.map(escape).join(','),
       ...session.rows.map(r => tableColumns.map(c => escape(r[c])).join(',')),
     ].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -581,6 +432,22 @@ function QueryResult({
         </div>
       )}
 
+      {session.warnings.map(warning => (
+        <div key={warning} role="status" className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
+          <AlertTriangle size={14} className="flex-shrink-0" />{warning}
+        </div>
+      ))}
+
+      {!answered && (
+        <div role="alert" className="px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
+          <p className="font-600">This question could not be answered.</p>
+          <p className="mt-0.5">{session.reviewReason || 'No valid SQL was produced.'} Try naming the measure, the group and the period, for example "Revenue by category in 2023".</p>
+        </div>
+      )}
+      {answered && session.requiresReview && (
+        <div role="status" className="px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">Check this result before using it: {session.reviewReason}</div>
+      )}
+
       <div className="bg-white border border-slate-200 rounded-xl p-4">
         <div className="flex items-start gap-3">
           <div className="w-7 h-7 rounded-full bg-primary-600 flex items-center justify-center flex-shrink-0">
@@ -589,20 +456,15 @@ function QueryResult({
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1 flex-wrap">
               <span className="text-xs font-600 text-slate-900">Query Result</span>
-              <span className="text-xs px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-500">
-                {session.status}
+              <span className={`text-xs px-1.5 py-0.5 rounded-full font-500 ${answered ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
+                {!answered ? 'Not answered' : session.correctionHistoryCount > 0 ? 'Self-corrected' : 'Executed'}
               </span>
               <span className="text-xs text-slate-500">
                 {session.rowCount} rows{elapsedMs !== null ? ` · ${(elapsedMs / 1000).toFixed(2)}s` : ''}
                 {session.selectedModel ? ` · ${session.selectedModel}` : ''}
               </span>
             </div>
-            <p className="text-xs text-slate-500">
-              Suggested chart: <strong className="text-slate-700">{session.suggestedChartType}</strong>
-              {session.reportTemplate?.chart
-                ? ` · X: ${session.reportTemplate.chart.x_axis} · Y: ${session.reportTemplate.chart.y_axis.join(', ')}`
-                : ''}
-            </p>
+            <p className="text-xs text-slate-500">{session.chartReason?.replace(/_/g, ' ')}</p>
           </div>
         </div>
       </div>
@@ -644,43 +506,9 @@ function QueryResult({
         </div>
 
         <div className="p-5">
-          {tab === 'chart' && <DynamicChart session={session} choice={chartChoice} />}
+          {tab === 'chart' && <ResultChart type={chartType} columns={session.columns} rows={session.rows} chart={session.reportTemplate?.chart} height={280} />}
 
-          {tab === 'table' && (
-            session.rows.length ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="bg-slate-50">
-                      {tableColumns.map(col => (
-                        <th key={col} className="px-4 py-2.5 text-left text-xs font-600 text-slate-500 uppercase tracking-wide">
-                          {col}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {session.rows.map((row, rIdx) => (
-                      <tr key={rIdx} className="border-t border-slate-50">
-                        {tableColumns.map(col => {
-                          const val = row[col];
-                          return (
-                            <td key={col} className="px-4 py-2.5 text-slate-800 whitespace-nowrap">
-                              {typeof val === 'number' ? val.toLocaleString() : String(val ?? '')}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="py-10 text-center text-xs text-slate-500">
-                The query returned 0 rows.
-              </div>
-            )
-          )}
+          {tab === 'table' && <ResultTable columns={tableColumns} rows={session.rows} />}
 
           {tab === 'sql' && (
             <div className="relative bg-slate-900 rounded-xl overflow-hidden">
@@ -704,52 +532,24 @@ function QueryResult({
           <button onClick={() => onRerun(session.question)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-500">
             <Play size={12} />Re-run
           </button>
-          <div className="flex items-center gap-1 ml-1">
-            <button aria-label="Helpful" className="p-1.5 rounded-lg border border-slate-200 hover:bg-green-50 text-slate-500 hover:text-green-700">
-              <ThumbsUp size={12} />
-            </button>
-            <button aria-label="Not helpful" className="p-1.5 rounded-lg border border-slate-200 hover:bg-red-50 text-slate-500 hover:text-red-600">
-              <ThumbsDown size={12} />
-            </button>
-          </div>
 
           <div className="ml-auto flex items-center gap-2">
             <button onClick={exportCsv} disabled={!session.rows.length} className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 text-slate-600 font-500">
               <Download size={12} />Export CSV
             </button>
 
-            <div className="relative" ref={pinMenuRef}>
-              <button
-                onClick={() => {
-                  if (session.pinned) onTogglePin();
-                  else setPinMenuOpen(o => !o);
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-500 transition-colors ${session.pinned
-                  ? 'bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100'
-                  : 'bg-primary-600 hover:bg-primary-700 text-white'
-                  }`}
-              >
-                <Pin size={12} />
-                {session.pinned ? `✓ Pinned to ${session.pinnedDashboard || 'Dashboard'}` : 'Pin to Dashboard'}
-              </button>
-
-              {pinMenuOpen && !session.pinned && (
-                <div className="absolute right-0 bottom-full mb-2 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-10">
-                  {dashboards.map(db => (
-                    <button
-                      key={db}
-                      onClick={() => { onTogglePin(db); setPinMenuOpen(false); }}
-                      className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-primary-600"
-                    >
-                      {db}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <button type="button" onClick={() => setPinning(true)} disabled={!session.queryId || session.pinned}
+              title={session.queryId ? undefined : 'Only a saved, successful result can be pinned'}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-500 bg-primary-600 hover:bg-primary-700 text-white disabled:opacity-50">
+              <Pin size={12} />{session.pinned ? 'Pinned' : 'Pin to Dashboard'}
+            </button>
           </div>
         </div>
       </div>
+      {pinning && session.queryId && (
+        <PinDialog queryId={session.queryId} question={session.question} chartType={chartType} canPinGlobally={canPinGlobally}
+          onClose={() => setPinning(false)} onPinned={() => { setPinning(false); onPinned(); }} />
+      )}
     </div>
   );
 }
@@ -764,7 +564,7 @@ function WelcomeState({ onSuggestion }: { onSuggestion: (s: string) => void }) {
       </div>
       <h3 className="text-base font-600 text-slate-900 mb-1">AI Data Analyst</h3>
       <p className="text-sm text-slate-500 mb-6 leading-relaxed">
-        Ask a question about your retail data. The system calls <code className="text-xs">POST /api/query</code> directly, generates SQL and builds charts from the actual results.
+        Ask a question about your sales data in English or Vietnamese. You get the SQL, a table and a chart, limited to the stores you may view.
       </p>
       <div className="w-full grid grid-cols-1 gap-2 text-left">
         <p className="text-xs font-600 text-slate-500 uppercase tracking-widest mb-1">Suggested questions</p>
@@ -785,14 +585,17 @@ function WelcomeState({ onSuggestion }: { onSuggestion: (s: string) => void }) {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export default function AIQueryPage() {
+export default function AIQueryPage({ canPinGlobally }: { canPinGlobally: boolean }) {
   const { toast, confirm } = useFeedback();
   const [historyOpen, setHistoryOpen] = useState(() => window.innerWidth >= 1024);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [turns, setTurns] = useState<ConversationTurn[]>([]);
   const [input, setInput] = useState('');
-  const [selectedDb, setSelectedDb] = useState(availableDatabases[0].id);
+  const [view, setView] = useState<ConversationStatus>('ACTIVE');
+  const [renaming, setRenaming] = useState<HistoryItem | null>(null);
+  // The API only continues active conversations.
+  const [archivedOpen, setArchivedOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -803,7 +606,7 @@ export default function AIQueryPage() {
     [],
   );
 
-  const { stage, isLoading, error, elapsedMs, execute, reset, hydrate } =
+  const { stage, isLoading, error, execute, reset, hydrate } =
     useTextToSqlQuery(queryOptions);
 
   useEffect(() => {
@@ -812,25 +615,12 @@ export default function AIQueryPage() {
 
   const refreshConversations = useCallback(async () => {
     try {
-      const list = await sqlConversationsApi.list();
-      setHistoryItems(prev => {
-        const prevMap = new Map(prev.map(i => [i.id, i]));
-        return list.map(conv => {
-          const existing = prevMap.get(conv.id);
-          return {
-            id: conv.id,
-            question: conv.title,
-            time: formatTimeLabel(conv.updated_at),
-            status: existing?.status ?? 'success',
-            pinned: existing?.pinned ?? false,
-            response: existing?.response,
-          };
-        });
-      });
+      const list = await sqlConversationsApi.list(view);
+      setHistoryItems(list.map(conv => ({ id: conv.id, question: conv.title, time: formatTimeLabel(conv.updated_at), turns: conv.turn_count ?? 0 })));
     } catch {
       // Keep the current list if the API is not available
     }
-  }, []);
+  }, [view]);
 
   useEffect(() => {
     void refreshConversations();
@@ -855,11 +645,11 @@ export default function AIQueryPage() {
         },
       ]);
 
+      const startedAt = performance.now();
       const resp = await execute(trimmed, 'single', activeConversationId);
-      const nowLabel = formatTimeLabel();
+      const elapsedMs = Math.round(performance.now() - startedAt);
 
       if (resp) {
-        const convId = resp.conversation_id ?? activeConversationId;
         if (resp.conversation_id) {
           setActiveConversationId(resp.conversation_id);
         }
@@ -892,7 +682,7 @@ export default function AIQueryPage() {
                 ...t,
                 id: resp.query_id || tempTurnId,
                 session: nextSession,
-                elapsedMs: elapsedMs ?? null,
+                elapsedMs,
                 isLoading: false,
                 error: null,
               }
@@ -900,19 +690,6 @@ export default function AIQueryPage() {
           ),
         );
 
-        if (convId) {
-          setHistoryItems(prev => [
-            {
-              id: convId,
-              question: prev.find(i => i.id === convId)?.question || trimmed,
-              time: nowLabel,
-              status: resp.correction_history?.length ? 'corrected' : 'success',
-              pinned: false,
-              response: resp,
-            },
-            ...prev.filter(i => i.id !== convId),
-          ]);
-        }
         void refreshConversations();
       } else {
         setTurns(prev =>
@@ -925,7 +702,7 @@ export default function AIQueryPage() {
         void refreshConversations();
       }
     },
-    [activeConversationId, elapsedMs, execute, refreshConversations],
+    [activeConversationId, execute, refreshConversations],
   );
 
   // Sync hook error onto the latest pending/failed turn when execute() returns null
@@ -944,6 +721,7 @@ export default function AIQueryPage() {
 
   const handleSelectHistory = async (item: HistoryItem) => {
     setActiveConversationId(item.id);
+    setArchivedOpen(view === 'ARCHIVED');
     try {
       const detail = await sqlConversationsApi.get(item.id);
       const messages = detail.messages || [];
@@ -981,7 +759,6 @@ export default function AIQueryPage() {
               ? responseToSession(
                 { ...savedResp, conversation_id: detail.conversation.id },
                 qText,
-                item.pinned,
               )
               : null,
             elapsedMs: null,
@@ -1060,29 +837,38 @@ export default function AIQueryPage() {
   };
 
   const handleNewQuery = () => {
+    setArchivedOpen(false);
     setActiveConversationId(null);
     setTurns([]);
     reset();
     textareaRef.current?.focus();
   };
 
-  const handleTogglePin = (turnId: string, dashboardName?: string) => {
-    setTurns(prev =>
-      prev.map(t => {
-        if (t.id !== turnId || !t.session) return t;
-        const nextPinned = !t.session.pinned;
-        const nextDashboard = nextPinned ? dashboardName : undefined;
-        if (activeConversationId) {
-          setHistoryItems(items =>
-            items.map(i => (i.id === activeConversationId ? { ...i, pinned: nextPinned } : i)),
-          );
-        }
-        return {
-          ...t,
-          session: { ...t.session, pinned: nextPinned, pinnedDashboard: nextDashboard },
-        };
-      }),
-    );
+  const handlePinned = (turnId: string) => setTurns(prev =>
+    prev.map(t => (t.id === turnId && t.session ? { ...t, session: { ...t.session, pinned: true } } : t)));
+
+  const handleArchive = async (id: string) => {
+    const next: ConversationStatus = view === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE';
+    try {
+      await sqlConversationsApi.setStatus(id, next);
+      toast('success', next === 'ARCHIVED' ? 'The conversation was archived.' : 'The conversation was restored.');
+      if (next === 'ARCHIVED' && activeConversationId === id) handleNewQuery();
+      if (next === 'ACTIVE' && activeConversationId === id) setArchivedOpen(false);
+      void refreshConversations();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'The conversation could not be changed.');
+    }
+  };
+
+  const handleRename = async (title: string) => {
+    if (!renaming) return;
+    try {
+      await sqlConversationsApi.rename(renaming.id, title);
+      setRenaming(null);
+      void refreshConversations();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'The conversation could not be renamed.');
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -1092,33 +878,33 @@ export default function AIQueryPage() {
 
   return (
     <div className="relative flex h-full min-h-0">
+      {renaming && (
+        <Modal labelledBy="rename-title" className="max-w-md" onClose={() => setRenaming(null)}>
+          <form className="p-5 space-y-4" onSubmit={e => { e.preventDefault(); void handleRename(String(new FormData(e.currentTarget).get('title')).trim()); }}>
+            <h2 id="rename-title" className="text-base font-600 text-slate-900">Rename conversation</h2>
+            <input name="title" aria-label="Title" required maxLength={255} defaultValue={renaming.question} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setRenaming(null)} className="px-4 py-2 text-sm rounded-lg border border-slate-200 text-slate-700">Cancel</button>
+              <button type="submit" className="px-4 py-2 text-sm font-500 rounded-lg bg-primary-600 text-white">Save</button>
+            </div>
+          </form>
+        </Modal>
+      )}
       <HistoryDrawer
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
         items={historyItems}
         onSelectItem={item => { void handleSelectHistory(item); }}
         onDeleteItem={id => { void handleDeleteHistory(id); }}
+        onRenameItem={setRenaming}
+        onArchiveItem={id => { void handleArchive(id); }}
+        view={view}
+        onViewChange={setView}
         activeId={activeConversationId}
       />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 px-5 py-2.5 border-b border-slate-100 bg-white flex-shrink-0">
-          <div className="relative flex items-center gap-1.5 text-xs text-emerald-700">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <select aria-label="Database"
-              value={selectedDb}
-              onChange={e => setSelectedDb(e.target.value)}
-              className="font-500 bg-transparent outline-none cursor-pointer appearance-none pr-5 py-0.5 text-emerald-700 hover:text-emerald-700"
-            >
-              {availableDatabases.map(db => (
-                <option key={db.id} value={db.id} className="text-slate-700">
-                  {db.name} · {db.type}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={12} className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-700" />
-          </div>
-
           <div className="ml-auto flex items-center gap-2">
             <button
               aria-expanded={historyOpen}
@@ -1172,7 +958,8 @@ export default function AIQueryPage() {
                       session={turn.session}
                       elapsedMs={turn.elapsedMs}
                       onRerun={q => void runQuery(q)}
-                      onTogglePin={dashboardName => handleTogglePin(turn.id, dashboardName)}
+                      onPinned={() => handlePinned(turn.id)}
+                      canPinGlobally={canPinGlobally}
                     />
                   )}
                 </div>
@@ -1196,9 +983,9 @@ export default function AIQueryPage() {
                     void runQuery(input);
                   }
                 }}
-                placeholder="What data would you like to analyze? Example: Revenue by store this month..."
+                placeholder={archivedOpen ? 'This conversation is archived. Restore it, or start a new query.' : 'What data would you like to analyze? Example: Revenue by store this month...'}
                 rows={2}
-                disabled={isLoading}
+                disabled={isLoading || archivedOpen}
                 className="w-full px-4 py-3 pr-28 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40 focus:border-primary-400 resize-none placeholder-slate-500 disabled:opacity-50 leading-relaxed"
               />
               <button

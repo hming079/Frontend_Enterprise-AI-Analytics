@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { BarChart3, Lock } from 'lucide-react';
-import { aiUsageData, type UserRole } from './data/mock';
-import { clearToken, getCurrentUser, getStoredToken, storeToken, type CurrentUser, type LoginResponse } from './lib/api';
+import { Lock } from 'lucide-react';
+import { aiUsageData } from './data/mock';
+import { clearToken, getCurrentUser, getStoredToken, storeToken, type CurrentUser, type LoginResponse, type UserRole } from './lib/api';
 
 // Layout
 import Sidebar from './components/Sidebar';
@@ -21,6 +21,7 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const SavedChartsPage = lazy(() => import('./pages/SavedChartsPage'));
 
 // Admin pages
+const AuditLogsPage = lazy(() => import('./pages/admin/AuditLogsPage'));
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const UserManagement = lazy(() => import('./pages/admin/UserManagement'));
 const DataSources = lazy(() => import('./pages/admin/DataSources'));
@@ -35,14 +36,14 @@ type AuthPage = 'login' | 'register' | 'forgot';
 interface PageConfig {
   title: string;
   subtitle?: string;
-  showActions?: boolean;
 }
 
 const pageConfigs: Record<string, PageConfig> = {
-  dashboard: { title: 'Overview Dashboard', subtitle: 'Retail Analytics', showActions: true },
+  dashboard: { title: 'Overview Dashboard', subtitle: 'Retail Analytics' },
   query: { title: 'AI Data Query', subtitle: 'Ask questions about your business data' },
   knowledge: { title: 'Knowledge Assistant', subtitle: 'Enterprise RAG' },
   saved: { title: 'Saved Analytics', subtitle: 'Pinned Charts' },
+  history: { title: 'Query History', subtitle: 'Your Questions' },
   'kb-manage': { title: 'Knowledge Base', subtitle: 'Document Management' },
   glossary: { title: 'Business Glossary', subtitle: 'AI Semantic Term Definitions' },
   admin: { title: 'System Administration', subtitle: 'Platform Overview' },
@@ -65,19 +66,6 @@ function AccessDenied() {
       </div>
       <h3 className="text-lg font-700 text-slate-900 mb-2">Access Restricted</h3>
       <p className="text-sm text-slate-500 text-center max-w-xs">You do not have permission to access this section. Contact your administrator for access.</p>
-    </div>
-  );
-}
-
-function SharedDashboardsPage() {
-  return (
-    <div className="p-4 md:p-6">
-      <h2 className="text-xl font-700 text-slate-900 mb-2">Shared Dashboards</h2>
-      <p className="text-sm text-slate-500 mb-6">Dashboards shared with your team.</p>
-      <div className="flex flex-col items-center justify-center py-16 text-center bg-white rounded-xl border border-slate-200">
-        <BarChart3 size={36} className="text-slate-400 mb-4" />
-        <p className="text-sm text-slate-500">No shared dashboards yet. Pin charts to share with your team.</p>
-      </div>
     </div>
   );
 }
@@ -209,11 +197,12 @@ export default function App() {
 
     switch (currentPage) {
       // Workspace
-      case 'dashboard': return <DashboardPage userName={userName} userRole={userRole} onNavigate={handleNavigate} />;
-      case 'query': return <AIQueryPage />;
+      case 'dashboard': return <DashboardPage userName={userName} onNavigate={handleNavigate} />;
+      case 'query': return <AIQueryPage canPinGlobally={currentUser!.is_admin} />;
       case 'knowledge': return <KnowledgePage />;
       // Business tools
-      case 'saved': return <SavedChartsPage />;
+      case 'saved': return <SavedChartsPage onNavigate={handleNavigate} />;
+      case 'history': return <QueryHistoryPage canPinGlobally={currentUser!.is_admin} />;
       case 'kb-manage': return <KnowledgeBase user={currentUser} />;
       case 'glossary': return <BusinessGlossary />;
       case 'profile': return <ProfilePage user={currentUser!} onUpdated={user => { setCurrentUser(user); setUserName(user.full_name); }} />;
@@ -223,11 +212,11 @@ export default function App() {
       case 'data-sources': return <DataSources />;
       case 'schema': return <SchemaMetadata />;
       case 'kb-admin': return <KnowledgeBase user={currentUser} />;
-      case 'audit': return <QueryHistoryPage />;
+      case 'audit': return <AuditLogsPage />;
       case 'ai-usage': return <AIUsage />;
       case 'stats': return <StatsPage />;
       case 'settings': return <SystemSettings />;
-      default: return <DashboardPage userName={userName} userRole={userRole} onNavigate={handleNavigate} />;
+      default: return <DashboardPage userName={userName} onNavigate={handleNavigate} />;
     }
   };
 
@@ -256,7 +245,6 @@ export default function App() {
           onOpenMenu={() => setMobileNavOpen(true)}
           title={pageConfig.title}
           subtitle={pageConfig.subtitle}
-          showActions={pageConfig.showActions}
         />
 
         <main id="main" tabIndex={-1} className={`flex-1 ${isFullHeight ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'}`}>
