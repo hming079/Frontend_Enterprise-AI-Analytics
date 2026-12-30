@@ -41,7 +41,7 @@ export default function DataSources() {
       name: ds.name || '',
       type: ds.type || 'PostgreSQL',
       host: ds.host || '',
-      port: ds.port || '',
+      port: String(ds.port || ''),
       database: ds.database || '',
       username: ds.username || '',
       password: ds.password || '',
@@ -80,16 +80,16 @@ export default function DataSources() {
         name: form.name || 'New Database',
         type: form.type,
         host: form.host,
-        port: form.port,
+        port: Number(form.port),
         database: form.database,
         status: form.status,
-        tables: '0',
+        tables: 0,
         size: '0 MB',
         lastSync: 'Just now'
       };
       setSources([newSource, ...sources]);
     } else {
-      setSources(sources.map(s => s.id === editingId ? { ...s, ...form } : s));
+      setSources(sources.map(s => s.id === editingId ? { ...s, ...form, port: Number(form.port) } : s));
     }
     setIsModalOpen(false);
   };
