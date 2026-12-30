@@ -1,314 +1,157 @@
-import { useFeedback } from '../../components/Feedback';
 import { useState } from 'react';
-import Modal from '../../components/Modal';
-import { Database, Plus, RefreshCw, Edit, Trash2, CheckCircle, XCircle, Clock, X, TestTube, Eye, PowerOff, Save } from 'lucide-react';
-import { dataSources as initialDataSources } from '../../data/mock';
+import { CheckCircle, Database, XCircle } from 'lucide-react';
+import { Field, FormError, inputClass } from '../../components/AuthForm';
+import { useFeedback } from '../../components/Feedback';
+import { Badge, Button, card, errorText, LoadState, Notice, page } from '../../components/ui';
+import { useLoad } from '../../hooks/useLoad';
+import { useSubmit } from '../../hooks/useSubmit';
+import { sourceApi, type ConnectionReport, type Source, type SourceInput } from '../../lib/adminApi';
+import { formatDateTime } from '../../lib/format';
 
-export default function DataSources() {
+const blank: SourceInput = { name: '', host: '', port: 5432, database: '', schema: 'public', username: '', password: '', ssl_mode: 'prefer', source_id: null };
+
+/** "postgresql://user:password@host:5432/database?sslmode=require" -> form fields */
+function parseConnectionString(text: string): Partial<SourceInput> {
+  const url = new URL(text.trim().replace(/^postgres(ql)?(\+\w+)?:/, 'http:'));
+  if (!url.hostname || url.pathname.length < 2) throw new Error();
+  return {
+    host: url.hostname, port: Number(url.port || 5432), database: decodeURIComponent(url.pathname.slice(1)),
+    username: decodeURIComponent(url.username), password: decodeURIComponent(url.password),
+    ssl_mode: url.searchParams.get('sslmode') ?? 'prefer', source_id: null,
+  };
+}
+
+function SourceForm({ initial, onSaved, onCancel }: { initial: SourceInput; onSaved: (report: ConnectionReport) => void; onCancel: () => void }) {
   const { confirm } = useFeedback();
-  // Chuyển dataSources thành state để có thể cập nhật UI khi Edit/Disconnect
-  const [sources, setSources] = useState(initialDataSources);
+  const { busy, error, setError, run, onSubmit } = useSubmit();
+  const [form, setForm] = useState(initial);
+  const [link, setLink] = useState('');
+  const [report, setReport] = useState<ConnectionReport | null>(null);
+  const set = (change: Partial<SourceInput>) => { setForm(f => ({ ...f, ...change })); setReport(null); };
 
-  // State quản lý Modal
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
-  const [editingId, setEditingId] = useState<string | null>(null);
-
-  const [testResult, setTestResult] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
-  const [form, setForm] = useState({
-    name: '',
-    type: 'PostgreSQL',
-    host: '',
-    port: '5432',
-    database: '',
-    username: '',
-    password: '',
-    status: 'connected'
-  });
-
-  const handleOpenAdd = () => {
-    setModalMode('add');
-    setEditingId(null);
-    setForm({ name: '', type: 'PostgreSQL', host: '', port: '5432', database: '', username: '', password: '', status: 'connected' });
-    setTestResult('idle');
-    setIsModalOpen(true);
-  };
-
-  const handleOpenEdit = (ds: any) => {
-    setModalMode('edit');
-    setEditingId(ds.id);
-    setForm({
-      name: ds.name || '',
-      type: ds.type || 'PostgreSQL',
-      host: ds.host || '',
-      port: String(ds.port || ''),
-      database: ds.database || '',
-      username: ds.username || '',
-      password: ds.password || '',
-      status: ds.status || 'connected'
-    });
-    setTestResult('idle');
-    setIsModalOpen(true);
-  };
-
-  const handleTest = async () => {
-    setTestResult('testing');
-    await new Promise(r => setTimeout(r, 1500));
-    setTestResult('success');
-    setForm(f => ({ ...f, status: 'connected' })); // Tự động đổi status thành connected nếu test thành công
-  };
-
-  const handleDisconnect = () => {
-    setForm(f => ({ ...f, status: 'error' })); // Chuyển trạng thái sang Error/Disconnected
-    setTestResult('idle');
-  };
-
-  const handleDelete = async (id: string, name: string) => {
-    const ok = await confirm({
-      title: 'Delete data source?',
-      message: `"${name}" will be removed from the list.`,
-      confirmLabel: 'Delete',
-      danger: true,
-    });
-    if (ok) setSources(prev => prev.filter(s => s.id !== id));
-  };
-
-  const handleSave = () => {
-    if (modalMode === 'add') {
-      const newSource = {
-        id: `ds-${Date.now()}`,
-        name: form.name || 'New Database',
-        type: form.type,
-        host: form.host,
-        port: Number(form.port),
-        database: form.database,
-        status: form.status,
-        tables: 0,
-        size: '0 MB',
-        lastSync: 'Just now'
-      };
-      setSources([newSource, ...sources]);
-    } else {
-      setSources(sources.map(s => s.id === editingId ? { ...s, ...form, port: Number(form.port) } : s));
+  const applyLink = () => {
+    try {
+      set(parseConnectionString(link));
+      setLink('');
+      setError('');
+    } catch {
+      setError('This is not a PostgreSQL connection string. Example: postgresql://user:password@host:5432/database');
     }
-    setIsModalOpen(false);
+  };
+  const save = async () => {
+    const ok = await confirm({
+      title: 'Use this data source?',
+      message: 'Questions and dashboards of every user will read it. Accounts, permissions, history and the glossary of the current source are kept, and you can switch back.',
+      confirmLabel: 'Save Changes',
+    });
+    if (ok) await run(async () => onSaved(await sourceApi.save(form)));
   };
 
   return (
-    <div className="p-4 md:p-6 animate-fade-in space-y-6 max-w-7xl mx-auto">
-      <div className="flex flex-wrap gap-3 items-center justify-between">
+    <form onSubmit={onSubmit(async () => { setReport(null); setReport(await sourceApi.test(form)); })} className={`${card} p-5 space-y-4`}>
+      <h2 className="text-base font-600 text-slate-900">{form.source_id ? 'Edit connection' : 'New connection'}</h2>
+      <div className="flex gap-2">
+        <input aria-label="Connection string" value={link} onChange={e => setLink(e.target.value)} placeholder="Paste a connection string (optional)" autoComplete="off" className={inputClass} />
+        <Button disabled={!link} onClick={applyLink}>Fill in</Button>
+      </div>
+      <div className="grid sm:grid-cols-2 gap-4">
+        <Field id="src-name" label="Name" required maxLength={255} value={form.name} onChange={e => set({ name: e.target.value })} />
+        <Field id="src-host" label="Host" required value={form.host} onChange={e => set({ host: e.target.value })} />
+        <Field id="src-port" label="Port" type="number" min={1} max={65535} required value={form.port} onChange={e => set({ port: Number(e.target.value) })} />
+        <Field id="src-db" label="Database" required value={form.database} onChange={e => set({ database: e.target.value })} />
+        <Field id="src-user" label="Username" required autoComplete="off" value={form.username} onChange={e => set({ username: e.target.value })} hint="An account that can only read." />
+        <Field id="src-pass" label="Password" type="password" autoComplete="new-password" value={form.password} onChange={e => set({ password: e.target.value })} hint={form.source_id ? 'Leave empty to keep the saved password.' : 'Stored encrypted and never shown again.'} />
+        <Field id="src-schema" label="Schema" required value={form.schema} onChange={e => set({ schema: e.target.value })} />
         <div>
-          <h2 className="text-xl font-700 text-slate-900">Data Sources</h2>
-          <p className="text-sm text-slate-500 mt-0.5">Manage database connections and synchronization settings.</p>
+          <label htmlFor="src-ssl" className="block text-xs font-500 text-slate-700 mb-1.5">SSL</label>
+          <select id="src-ssl" className={inputClass} value={form.ssl_mode} onChange={e => set({ ssl_mode: e.target.value })}>
+            {['disable', 'prefer', 'require', 'verify-full'].map(mode => <option key={mode}>{mode}</option>)}
+          </select>
         </div>
-        <button
-          onClick={handleOpenAdd}
-          className="flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-600 rounded-lg transition-colors"
-        >
-          <Plus size={14} />Add Data Source
-        </button>
       </div>
-
-      {/* Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {sources.map(ds => (
-          <div key={ds.id} className="bg-white rounded-xl border border-slate-200 p-5 hover:border-slate-300 hover:shadow-sm transition-all flex flex-col">
-            <div className="flex items-start justify-between mb-4">
-              <div className="flex items-center gap-3">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${ds.status === 'connected' ? 'bg-primary-50' : 'bg-slate-100'}`}>
-                  <Database size={20} className={ds.status === 'connected' ? 'text-primary-600' : 'text-slate-500'} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-600 text-slate-900">{ds.name}</h3>
-                  <span className="text-xs font-500 px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded mt-1 inline-block">{ds.type}</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-1">
-                {ds.status === 'connected' ? (
-                  <span className="flex items-center gap-1 text-xs font-600 text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />Connected
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-1 text-xs font-600 text-red-700 bg-red-100 px-2 py-0.5 rounded-full">
-                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" />Disconnected
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-2 text-xs text-slate-500 mb-4 flex-1">
-              <div className="flex justify-between">
-                <span>Host</span>
-                <span className="font-mono text-slate-700 truncate max-w-[160px]">{ds.host}:{ds.port}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Database</span>
-                <span className="font-mono text-slate-700">{ds.database}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Tables</span>
-                <span className="font-500 text-slate-700">{ds.tables}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Size</span>
-                <span className="font-500 text-slate-700">{ds.size}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span>Last Sync</span>
-                <span className={`flex items-center gap-1 ${ds.status === 'connected' ? 'text-emerald-700' : 'text-slate-500'}`}>
-                  <Clock size={10} />{ds.lastSync}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 pt-3 border-t border-slate-100 flex-wrap">
-              <button className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-500">
-                <Eye size={11} />View
-              </button>
-              <button className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-500">
-                <RefreshCw size={11} />Sync
-              </button>
-              <button
-                onClick={() => handleOpenEdit(ds)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs border border-primary-100 bg-primary-50 rounded-lg hover:bg-primary-100 text-primary-700 font-600"
-              >
-                <Edit size={11} />Edit
-              </button>
-              <button aria-label="Delete"
-                onClick={() => handleDelete(ds.id, ds.name)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs border border-red-100 rounded-lg hover:bg-red-50 text-red-600 font-500 ml-auto"
-              >
-                <Trash2 size={11} />
-              </button>
-            </div>
-          </div>
-        ))}
-
-        {/* Add Placeholder */}
-        <button
-          onClick={handleOpenAdd}
-          className="bg-white rounded-xl border border-dashed border-slate-300 p-5 hover:border-primary-300 hover:bg-primary-50/50 transition-all flex flex-col items-center justify-center gap-2 min-h-[200px] text-slate-500 hover:text-primary-600 group"
-        >
-          <div className="w-10 h-10 rounded-xl bg-slate-100 group-hover:bg-primary-100 flex items-center justify-center transition-colors">
-            <Plus size={20} />
-          </div>
-          <span className="text-xs font-500">Add Data Source</span>
-        </button>
+      <FormError message={error} />
+      {report && (
+        <Notice tone="green">
+          <p className="font-600">{report.message} PostgreSQL {report.server_version}.</p>
+          <p className="mt-1">{report.tables.length} readable tables: {report.tables.slice(0, 12).join(', ')}{report.tables.length > 12 && '...'}</p>
+          {report.store_tables.length > 0 && <p className="mt-1">Limited by store: {report.store_tables.join(', ')}</p>}
+        </Notice>
+      )}
+      {report?.warnings.map(w => <Notice key={w}>{w}</Notice>)}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button onClick={onCancel} disabled={busy}>Cancel</Button>
+        <Button type="submit" disabled={busy}>{busy ? 'Checking...' : 'Test Connection'}</Button>
+        <Button variant="primary" disabled={busy || !report} title={report ? undefined : 'Test the connection first'} onClick={() => void save()}>Save Changes</Button>
       </div>
+    </form>
+  );
+}
 
-      {/* Add / Edit Modal */}
-      {isModalOpen && (
-        <Modal labelledBy="data-source-title" className="max-w-lg" onClose={() => setIsModalOpen(false)}>
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center">
-                  <Database size={16} className="text-primary-600" />
-                </div>
-                <div>
-                  <h3 id="data-source-title" className="text-base font-600 text-slate-900">
-                    {modalMode === 'add' ? 'Add Data Source' : 'Edit Data Source'}
-                  </h3>
-                  <p className="text-xs text-slate-500">{modalMode === 'add' ? 'Connect a new database' : 'Update connection settings'}</p>
-                </div>
-              </div>
-              <button aria-label="Close" onClick={() => setIsModalOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
-                <X size={16} />
-              </button>
+export default function DataSources() {
+  const { toast, confirm } = useFeedback();
+  const { data, error, loading, reload } = useLoad(sourceApi.get);
+  const [form, setForm] = useState<SourceInput | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [switching, setSwitching] = useState(false);
+  const active = data?.sources.find(s => s.is_active);
+  const others = data?.sources.filter(s => !s.is_active) ?? [];
+
+  const finish = (report: ConnectionReport) => {
+    setForm(null);
+    setWarnings([...report.warnings, 'Check in Schema & Metadata which tables questions may use.']);
+    toast('success', report.message);
+    void reload();
+  };
+  const activate = async (source: Source) => {
+    if (!await confirm({ title: `Switch to "${source.name}"?`, message: 'Questions and dashboards of every user will read it from now on.', confirmLabel: 'Switch' })) return;
+    setSwitching(true);
+    try {
+      finish(await sourceApi.activate(source.id));
+    } catch (err) {
+      toast('error', errorText(err));
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  return (
+    <div className={`${page} max-w-4xl`}>
+      <p className="text-sm text-slate-500">The system reads one PostgreSQL database at a time and never writes to it.</p>
+      <LoadState loading={loading} error={error} hasData={!!data} onRetry={() => void reload()} />
+      {warnings.map(w => <Notice key={w}>{w}</Notice>)}
+      {active && data && (
+        <section aria-label="Current source" className={`${card} p-5`}>
+          <div className="flex flex-wrap items-start gap-3">
+            <Database size={20} className="text-primary-600 mt-0.5" />
+            <div className="flex-1 min-w-52">
+              <h2 className="text-base font-600 text-slate-900">{active.name}</h2>
+              <p className="text-sm text-slate-600 break-all">{active.username}@{active.host}:{active.port}/{active.database}, schema {active.schema}</p>
+              <p className="text-xs text-slate-500 mt-1">{active.from_environment ? 'Defined in the server environment. ' : ''}{active.last_synced_at ? `Schema read ${formatDateTime(active.last_synced_at)}` : 'Schema not read yet'}</p>
             </div>
-
-            <div className="p-4 md:p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="col-span-2">
-                  <label htmlFor="datasources-connection-name" className="block text-xs font-500 text-slate-700 mb-1.5">Connection Name</label>
-                  <input id="datasources-connection-name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Production Retail DB" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
-                </div>
-                <div className="col-span-2">
-                  <label htmlFor="datasources-database-type" className="block text-xs font-500 text-slate-700 mb-1.5">Database Type</label>
-                  <select id="datasources-database-type"
-                    value={form.type}
-                    onChange={e => setForm(f => ({ ...f, type: e.target.value }))}
-                    className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/40 cursor-pointer"
-                  >
-                    <option>PostgreSQL</option>
-                    <option>MySQL</option>
-                    <option>Microsoft SQL Server</option>
-                    <option>Snowflake</option>
-                    <option>BigQuery</option>
-                  </select>
-                </div>
-                <div className="col-span-2 sm:col-span-1">
-                  <label htmlFor="datasources-host" className="block text-xs font-500 text-slate-700 mb-1.5">Host</label>
-                  <input id="datasources-host" value={form.host} onChange={e => setForm(f => ({ ...f, host: e.target.value }))} placeholder="db.example.com" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
-                </div>
-                <div className="col-span-2 sm:col-span-1">
-                  <label htmlFor="datasources-port" className="block text-xs font-500 text-slate-700 mb-1.5">Port</label>
-                  <input id="datasources-port" value={form.port} onChange={e => setForm(f => ({ ...f, port: e.target.value }))} placeholder="5432" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
-                </div>
-                <div className="col-span-2">
-                  <label htmlFor="datasources-database-name" className="block text-xs font-500 text-slate-700 mb-1.5">Database Name</label>
-                  <input id="datasources-database-name" value={form.database} onChange={e => setForm(f => ({ ...f, database: e.target.value }))} placeholder="retail_db" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
-                </div>
-                <div className="col-span-2 sm:col-span-1">
-                  <label htmlFor="datasources-username" className="block text-xs font-500 text-slate-700 mb-1.5">Username</label>
-                  <input id="datasources-username" value={form.username} onChange={e => setForm(f => ({ ...f, username: e.target.value }))} placeholder="db_user" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
-                </div>
-                <div className="col-span-2 sm:col-span-1">
-                  <label htmlFor="datasources-password" className="block text-xs font-500 text-slate-700 mb-1.5">Password</label>
-                  <input id="datasources-password" type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} placeholder="••••••••" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
-                </div>
-              </div>
-
-              {testResult === 'success' && (
-                <div className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
-                  <CheckCircle size={14} className="text-emerald-700" />
-                  <span className="text-xs text-emerald-700 font-500">Connection successful! Database is accessible.</span>
-                </div>
-              )}
-              {testResult === 'error' && (
-                <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg">
-                  <XCircle size={14} className="text-red-600" />
-                  <span className="text-xs text-red-700 font-500">Connection failed. Please check credentials or host.</span>
-                </div>
-              )}
-
-              {/* Hiển thị trạng thái hiện tại (nếu đang Edit) */}
-              {modalMode === 'edit' && (
-                <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-600 text-slate-700">Current Status:</span>
-                    {form.status === 'connected' ? (
-                      <span className="flex items-center gap-1 text-xs font-600 text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">Connected</span>
-                    ) : (
-                      <span className="flex items-center gap-1 text-xs font-600 text-red-700 bg-red-100 px-2 py-0.5 rounded-full">Disconnected</span>
-                    )}
-                  </div>
-                  {form.status === 'connected' && (
-                    <button onClick={handleDisconnect} className="flex items-center gap-1 text-xs font-600 text-red-600 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded transition-colors">
-                      <PowerOff size={12} /> Disconnect
-                    </button>
-                  )}
-                </div>
-              )}
+            <Badge tone={data.connected ? 'green' : 'red'}>{data.connected ? <CheckCircle size={12} /> : <XCircle size={12} />}{data.connected ? 'Connected' : 'Not connected'}</Badge>
+          </div>
+          {data.error && <div className="mt-3"><Notice tone="red">{data.error}</Notice></div>}
+          {!form && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {!active.from_environment && <Button onClick={() => setForm({ ...blank, ...active, host: active.host!, port: active.port!, username: active.username!, password: '', source_id: active.id })}>Edit</Button>}
+              <Button variant="primary" onClick={() => setForm(blank)}>Connect another database</Button>
             </div>
-
-            <div className="flex items-center gap-3 px-6 py-4 bg-slate-50 border-t border-slate-200 rounded-b-2xl">
-              <button
-                onClick={handleTest}
-                disabled={testResult === 'testing'}
-                className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 text-xs font-600 text-slate-700 hover:bg-slate-50 rounded-lg transition-colors shadow-sm disabled:opacity-50"
-              >
-                {testResult === 'testing' ? <div className="w-3 h-3 border-2 border-slate-400/30 border-t-slate-400 rounded-full animate-spin" /> : <TestTube size={13} />}
-                Test Connection
-              </button>
-              <button
-                onClick={handleSave}
-                className="ml-auto flex items-center gap-2 px-5 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-600 rounded-lg transition-colors shadow-sm"
-              >
-                <Save size={13} />
-                {modalMode === 'add' ? 'Save & Connect' : 'Save Changes'}
-              </button>
-            </div>
-        </Modal>
+          )}
+        </section>
+      )}
+      {form && <SourceForm key={form.source_id ?? 'new'} initial={form} onSaved={finish} onCancel={() => setForm(null)} />}
+      {others.length > 0 && (
+        <section aria-label="Saved sources" className={card}>
+          <h2 className="px-5 py-3 text-sm font-600 text-slate-900 border-b border-slate-100">Saved sources, not in use</h2>
+          <ul className="divide-y divide-slate-100">
+            {others.map(s => (
+              <li key={s.id} className="px-5 py-3 flex flex-wrap items-center gap-3">
+                <span className="flex-1 min-w-52 text-sm"><strong className="font-500 text-slate-900">{s.name}</strong><span className="block text-xs text-slate-500">{s.host}:{s.port}/{s.database}, schema {s.schema}</span></span>
+                <Button disabled={switching} onClick={() => void activate(s)}>{switching ? 'Checking...' : 'Use this source'}</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

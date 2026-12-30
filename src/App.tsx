@@ -181,12 +181,13 @@ export default function App() {
 
   // Access control
   const adminOnlyPages = ['admin', 'users', 'data-sources', 'schema', 'kb-admin', 'audit', 'ai-usage', 'stats', 'settings'];
-  const managerPlusPages = ['kb-manage', 'glossary'];
+  const managerPlusPages = ['kb-manage'];
 
   const canAccess = (page: string) => {
     if (!currentUser) return false;
     if (adminOnlyPages.includes(page) && !currentUser.is_admin) return false;
     if (managerPlusPages.includes(page) && currentUser.security_level < 2) return false;
+    if (page === 'glossary' && !currentUser.is_admin && !currentUser.permissions.includes('glossary.manage')) return false;
     return true;
   };
 
