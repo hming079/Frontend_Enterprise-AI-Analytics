@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, BarChart3, Lock } from 'lucide-react';
+import { BarChart3, Lock } from 'lucide-react';
 import { aiUsageData, type UserRole } from './data/mock';
 import { clearToken, getCurrentUser, getStoredToken, storeToken, type CurrentUser, type LoginResponse } from './lib/api';
 
@@ -10,12 +10,14 @@ import Topbar from './components/Topbar';
 // Auth
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
 
 // Business User pages
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const AIQueryPage = lazy(() => import('./pages/AIQueryPage'));
 const KnowledgePage = lazy(() => import('./pages/KnowledgePage'));
 const QueryHistoryPage = lazy(() => import('./pages/QueryHistoryPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const SavedChartsPage = lazy(() => import('./pages/SavedChartsPage'));
 
 // Admin pages
@@ -51,6 +53,7 @@ const pageConfigs: Record<string, PageConfig> = {
   audit: { title: 'Audit Logs', subtitle: 'Query & Activity History' },
   'ai-usage': { title: 'AI Usage Monitoring', subtitle: 'Token & Cost Tracking' },
   stats: { title: 'System Statistics', subtitle: 'Platform Metrics' },
+  profile: { title: 'My Profile', subtitle: 'Account & Password' },
   settings: { title: 'System Settings', subtitle: 'Platform Configuration' },
 };
 
@@ -151,8 +154,8 @@ export default function App() {
     };
   }, []);
 
-  const handleLogin = async (loginResult: LoginResponse) => {
-    storeToken(loginResult.access_token);
+  const handleLogin = async (loginResult: LoginResponse, remember: boolean) => {
+    storeToken(loginResult.access_token, remember);
     try {
       applyUser(await getCurrentUser(loginResult.access_token));
     } catch (error) {
@@ -184,17 +187,7 @@ export default function App() {
   if (!isAuthenticated) {
     if (authChecking) return <div className="min-h-dvh flex items-center justify-center text-sm text-slate-500">Checking session...</div>;
     if (authPage === 'register') return <RegisterPage onBack={() => setAuthPage('login')} />;
-    if (authPage === 'forgot') return (
-      <div className="min-h-dvh bg-slate-50 flex items-center justify-center p-8">
-        <div className="w-full max-w-sm text-center">
-          <h1 className="text-2xl font-700 text-slate-900 mb-2">Forgot password</h1>
-          <p className="text-sm text-slate-500 mb-6">Enter your email to receive a password reset link.</p>
-          <input aria-label="Email" type="email" placeholder="you@company.com" className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
-          <button className="w-full py-2.5 bg-primary-600 text-white text-sm font-500 rounded-lg hover:bg-primary-700 mb-3">Send email</button>
-          <button onClick={() => setAuthPage('login')} className="inline-flex items-center gap-1.5 text-xs text-primary-600 hover:text-primary-700"><ArrowLeft size={13} />Back to sign in</button>
-        </div>
-      </div>
-    );
+    if (authPage === 'forgot') return <ForgotPasswordPage onBack={() => setAuthPage('login')} />;
     return <LoginPage onLogin={handleLogin} onNavigate={(p) => setAuthPage(p)} />;
   }
 
@@ -223,6 +216,7 @@ export default function App() {
       case 'saved': return <SavedChartsPage />;
       case 'kb-manage': return <KnowledgeBase user={currentUser} />;
       case 'glossary': return <BusinessGlossary />;
+      case 'profile': return <ProfilePage user={currentUser!} onUpdated={user => { setCurrentUser(user); setUserName(user.full_name); }} />;
       // Admin
       case 'admin': return <AdminDashboard />;
       case 'users': return <UserManagement />;

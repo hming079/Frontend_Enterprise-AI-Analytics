@@ -4,7 +4,7 @@ import Brand, { BRAND_NAME, BRAND_SHORT } from '../components/Brand';
 import { checkApiHealth, login, type LoginResponse } from '../lib/api';
 
 interface LoginPageProps {
-  onLogin: (user: LoginResponse) => Promise<void>;
+  onLogin: (user: LoginResponse, remember: boolean) => Promise<void>;
   onNavigate: (page: 'register' | 'forgot') => void;
 }
 
@@ -12,6 +12,7 @@ export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -28,7 +29,7 @@ export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
     setError('');
     setLoading(true);
     try {
-      await onLogin(await login(username, password));
+      await onLogin(await login(username, password, remember), remember);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to connect to the API.');
     } finally {
@@ -95,8 +96,8 @@ export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
 
             <div className="flex items-center justify-between">
               <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" className="rounded border-slate-300 text-primary-600 focus:ring-primary-500" />
-                <span className="text-xs text-slate-600">Remember me</span>
+                <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} className="rounded border-slate-300 text-primary-600 focus:ring-primary-500" />
+                <span className="text-xs text-slate-600">Remember me for 7 days</span>
               </label>
               <button
                 type="button"

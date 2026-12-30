@@ -189,18 +189,20 @@ export default function Sidebar({
       <div className="border-t border-slate-200 p-2 flex-shrink-0">
         {!collapsed ? (
           <div className="flex items-center gap-2.5 px-2 py-2 rounded-lg group">
-            <div className="w-7 h-7 rounded-full bg-primary-100 flex items-center justify-center flex-shrink-0">
+            <button onClick={() => onNavigate('profile')} title="My profile" aria-current={currentPage === 'profile' ? 'page' : undefined} className="flex-1 min-w-0 flex items-center gap-2.5 text-left rounded-lg hover:bg-slate-50">
+            <span className="w-7 h-7 rounded-full bg-primary-100 flex items-center justify-center flex-shrink-0">
               <span className="text-xs font-700 text-primary-700">{initials}</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-xs font-500 text-slate-900 truncate leading-tight">{userName}</div>
-              <div className="flex items-center gap-1 mt-0.5">
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-xs font-500 text-slate-900 truncate leading-tight">{userName}</span>
+              <span className="flex items-center gap-1 mt-0.5">
                 <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${roleDotColor[userRole]}`} />
                 <span className={`text-xs font-500 ${roleTagColor[userRole]}`}>
                   {roleLabels[userRole]}
                 </span>
-              </div>
-            </div>
+              </span>
+            </span>
+            </button>
             <button aria-label="Sign out"
               onClick={onLogout}
               title="Sign out"

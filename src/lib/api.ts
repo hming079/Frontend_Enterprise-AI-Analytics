@@ -15,6 +15,9 @@ export type CurrentUser = {
   username: string
   full_name: string
   email: string | null
+  department: string | null
+  last_login_at: string | null
+  created_at: string | null
   role: string
   security_level: number
   read_store_scopes: string[]
@@ -80,15 +83,18 @@ export const textSqlApi = {
 const TOKEN_KEY = 'access_token'
 
 export function getStoredToken(): string | null {
-  return sessionStorage.getItem(TOKEN_KEY)
+  return sessionStorage.getItem(TOKEN_KEY) ?? localStorage.getItem(TOKEN_KEY)
 }
 
-export function storeToken(token: string): void {
-  sessionStorage.setItem(TOKEN_KEY, token)
+/** "Remember me" keeps the token after the browser closes; otherwise it ends with the tab. */
+export function storeToken(token: string, remember = localStorage.getItem(TOKEN_KEY) !== null): void {
+  clearToken()
+  ;(remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token)
 }
 
 export function clearToken(): void {
   sessionStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(TOKEN_KEY)
 }
 
 function expireSession(): void {
@@ -136,11 +142,11 @@ export async function checkApiHealth(): Promise<boolean> {
   }
 }
 
-export async function login(username: string, password: string): Promise<LoginResponse> {
+export async function login(username: string, password: string, remember: boolean): Promise<LoginResponse> {
   const response = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, remember }),
   })
   const payload = await response.json().catch(() => null)
   if (!response.ok) {
@@ -156,4 +162,30 @@ export async function getCurrentUser(token: string): Promise<CurrentUser> {
     throw new Error(payload?.error?.message || payload?.detail || 'Could not load the signed-in user.')
   }
   return payload as CurrentUser
+}
+
+type Message = { message: string }
+const post = <T>(path: string, body: unknown) => apiJson<T>(`/api/v1/auth${path}`, { method: 'POST', body: JSON.stringify(body) })
+
+export type Registration = {
+  email: string
+  code: string
+  username: string
+  password: string
+  full_name: string
+  department: string | null
+  requested_store: string | null
+}
+
+export const accountApi = {
+  requestRegistrationCode: (email: string) => post<Message>('/register/request-otp', { email }),
+  verifyRegistrationCode: (email: string, code: string) => post<Message>('/register/verify-otp', { email, code }),
+  register: (body: Registration) => post<Message>('/register', body),
+  forgotPassword: (email: string) => post<Message>('/password/forgot', { email }),
+  resetPassword: (email: string, code: string, newPassword: string) =>
+    post<Message>('/password/reset', { email, code, new_password: newPassword }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    post<Message & { access_token: string }>('/password/change', { current_password: currentPassword, new_password: newPassword }),
+  updateProfile: (fullName: string, department: string) =>
+    apiJson<CurrentUser>('/api/v1/auth/me', { method: 'PATCH', body: JSON.stringify({ full_name: fullName, department: department || null }) }),
 }
